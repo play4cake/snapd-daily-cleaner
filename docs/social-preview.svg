@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#120f26"/><stop offset="0.6" stop-color="#1d1740"/><stop offset="1" stop-color="#2a2159"/>
+    </linearGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9a5a"/><stop offset="1" stop-color="#e2557a"/>
+    </linearGradient>
+    <linearGradient id="broom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffa63d"/>
+    </linearGradient>
+    <pattern id="dots" width="40" height="40" patternUnits="userSpaceOnUse">
+      <circle cx="20" cy="20" r="1.2" fill="#b9a8ff"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#dots)" opacity="0.13"/>
+
+  <!-- стопка ревизий: текущая яркая, старые бледнеют и уезжают -->
+  <g transform="translate(110,70)">
+    <rect x="96" y="20" width="150" height="110" rx="14" fill="none" stroke="#e2557a" stroke-opacity="0.22" stroke-width="8" stroke-dasharray="14 10"/>
+    <rect x="58" y="58" width="150" height="110" rx="14" fill="none" stroke="#e2557a" stroke-opacity="0.45" stroke-width="8" stroke-dasharray="14 10"/>
+    <rect x="18" y="98" width="160" height="120" rx="16" fill="#171233" stroke="url(#box)" stroke-width="12"/>
+    <path d="M54 136 l44 -18 l44 18 l-44 18 z" fill="#ff9a5a" opacity="0.9"/>
+    <path d="M54 136 v40 l44 18 v-40 z" fill="#e2557a" opacity="0.85"/>
+    <path d="M142 136 v40 l-44 18 v-40 z" fill="#c2446a" opacity="0.85"/>
+    <!-- метла -->
+    <g transform="translate(206,40) rotate(28)">
+      <rect x="-5" y="0" width="10" height="120" rx="5" fill="#d9d2ff"/>
+      <path d="M-30 118 h60 l12 64 h-84 z" fill="url(#broom)"/>
+      <path d="M-18 128 l-8 50 M-6 128 l-3 50 M6 128 l3 50 M18 128 l8 50" stroke="#c97a1e" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <text x="430" y="182" font-family="DejaVu Sans, Noto Sans, sans-serif" font-weight="bold" font-size="70" fill="#ffffff">snapd-daily-cleaner</text>
+  <text x="434" y="244" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="32" fill="#d9d2ff">old snap revisions go away by themselves</text>
+
+  <rect x="150" y="360" width="480" height="72" rx="24" fill="#171233" stroke="#5ee6a0" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="190" cy="396" r="12" fill="#5ee6a0"/>
+  <text x="218" y="405" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="26" fill="#ece8ff"><tspan font-weight="bold">removed 6</tspan> · freed 1.9 GB</text>
+  <rect x="650" y="360" width="480" height="72" rx="24" fill="#171233" stroke="#7cc4ff" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="690" cy="396" r="12" fill="#7cc4ff"/>
+  <text x="718" y="405" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="26" fill="#ece8ff"><tspan font-weight="bold">every 3 days</tspan> · idle priority</text>
+  <rect x="150" y="452" width="480" height="72" rx="24" fill="#171233" stroke="#ffb84d" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="190" cy="488" r="12" fill="#ffb84d"/>
+  <text x="218" y="497" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="26" fill="#ece8ff"><tspan font-weight="bold">only disabled</tspan> · current stays</text>
+  <rect x="650" y="452" width="480" height="72" rx="24" fill="#171233" stroke="#c9a3ff" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="690" cy="488" r="12" fill="#c9a3ff"/>
+  <text x="718" y="497" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="26" fill="#ece8ff"><tspan font-weight="bold">Telegram</tspan> · short report</text>
+
+  <text x="640" y="590" text-anchor="middle" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="24" letter-spacing="1" fill="#a99be0">snapd  ·  systemd  ·  bash  ·  Ubuntu  ·  MX Linux</text>
+</svg>

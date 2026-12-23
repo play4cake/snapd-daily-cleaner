@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ShellCheck
+        run: shellcheck snapd-daily-cleaner install.sh deploy.sh tests/run-tests.sh
+      - name: Tests with fake snap and curl (real snapd and Telegram are not touched)
+        run: sudo env SNAPD_CLEANER_TEST_TMP="$RUNNER_TEMP" bash tests/run-tests.sh

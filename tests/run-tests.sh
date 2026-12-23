@@ -1,0 +1,221 @@
+#!/bin/bash
+# shellcheck disable=SC2015  # «условие && ok … || bad …»: ok всегда успешна, это не if-then-else
+# tests/run-tests.sh — проверка snapd-daily-cleaner на заглушке snap (настоящий snapd не трогается).
+# Запуск — от root (заглушки, настоящий snapd и Telegram не трогаются); временная папка — SNAPD_CLEANER_TEST_TMP:
+#   SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+# mktemp не удался → T пустой → заглушки легли бы в /bin/snap и /bin/curl (тесты — от root): сразу выход
+T=$(mktemp -d "${SNAPD_CLEANER_TEST_TMP:-${TMPDIR:-/tmp}}/sdc.XXXXXX") || { echo "mktemp не удался" >&2; exit 1; }
+[ -n "$T" ] && [ -d "$T" ] || { echo "нет временной папки" >&2; exit 1; }
+trap 'rm -rf "$T"' EXIT
+pass=0; fail=0
+ok()  { echo "  ок: $1"; pass=$((pass + 1)); }
+bad() { echo "  НЕ ОК: $1"; fail=$((fail + 1)); }
+
+# заглушка snap: list/changes из файлов, remove пишет вызов и падает для имён из $T/stub/fail
+mkdir -p "$T/bin" "$T/stub" "$T/snaps"
+cat > "$T/bin/snap" <<'EOF'
+#!/bin/bash
+S=$STUB
+case $1 in
+list)
+  if [ -f "$S/list-fail" ]; then echo "error: cannot communicate with server: connection refused" >&2; exit 1; fi
+  cat "$S/list" ;;
+changes)   # флаги не разбираем: настоящий snap на --color падает (проверяется тестом 18 по вызовам)
+  echo "changes $*" >> "$S/changes-calls"
+  if [ -f "$S/changes-fail" ]; then echo "error: cannot communicate with server: connection refused" >&2; exit 1; fi
+  if [ -f "$S/changes" ]; then cat "$S/changes"; else echo "no changes found" >&2; exit 1; fi ;;
+remove)
+  echo "remove $2 $3" >> "$S/calls"
+  if grep -qx "$2" "$S/fail" 2>/dev/null; then echo "error: cannot remove \"$2\": boom" >&2; exit 1; fi
+  if grep -qx "$2" "$S/busy" 2>/dev/null; then echo "error: snap \"$2\" has \"refresh-snap\" change in progress" >&2; exit 1; fi
+  rev=${3#--revision=}; rm -f "$SNAPS/${2}_${rev}.snap"
+  # убрать строку ревизии из списка
+  awk -v n="$2" -v r="$rev" '!($1 == n && $3 == r)' "$S/list" > "$S/list.new" && mv "$S/list.new" "$S/list"
+  ;;
+esac
+EOF
+chmod +x "$T/bin/snap"
+# заглушка curl: аргументы и конфиг (stdin, там URL с токеном) — в файлы, ответ 200 (или $STUB/curl-code)
+cat > "$T/bin/curl" <<'EOF'
+#!/bin/bash
+{ printf '%s\n' "$@"; echo "----"; } >> "$STUB/curl-args"
+cat > "$STUB/curl-cfg"
+cat "$STUB/curl-code" 2>/dev/null || printf 200
+EOF
+chmod +x "$T/bin/curl"
+export STUB=$T/stub SNAPS=$T/snaps
+export SNAPD_CLEANER_SNAP=$T/bin/snap SNAPD_CLEANER_STATE=$T/state SNAPD_CLEANER_LOG=$T/log SNAPD_CLEANER_SNAPS_DIR=$T/snaps
+# Telegram в тестах — только заглушка: настоящий /etc/container-notify.env на машине не читается никогда
+export SNAPD_CLEANER_CURL=$T/bin/curl SNAPD_CLEANER_NOTIFY_ENV=$T/none SNAPD_CLEANER_TG_RETRY_S=0
+C=$HERE/snapd-daily-cleaner
+reset() {
+  rm -rf "$T/state" "$T/log" "$STUB"/{calls,fail,busy,changes,changes-fail,changes-calls,list-fail,curl-args,curl-cfg,curl-code} "$T/pwned" "$T/snaps"/* "$T/notify.env"
+  cat > "$STUB/list" <<'EOF'
+Name              Version  Rev   Tracking       Publisher   Notes
+core22            2024     2045  latest/stable  canonical✓  base
+firefox           146.0    7600  latest/stable  mozilla✓    -
+firefox           145.0    7500  latest/stable  mozilla✓    disabled
+code              1.107    210   latest/stable  vscode✓     classic
+code              1.106    205   latest/stable  vscode✓     disabled,classic
+EOF
+  head -c 3145728 /dev/zero > "$T/snaps/firefox_7500.snap"   # 3 МБ
+  head -c 1048577 /dev/zero > "$T/snaps/code_205.snap"       # чуть больше 1 МБ → 2 МБ
+}
+
+echo "1) check: показывает 2 ревизии и ~5 МБ, ничего не удаляет"
+reset; out=$("$C" check)
+grep -q 'старых ревизий: 2, освободится ~5 МБ' <<<"$out" && ok "подсчёт" || bad "подсчёт: $out"
+[ ! -f "$STUB/calls" ] && ok "remove не вызывался" || bad "check вызвал remove"
+"$C" check >/dev/null; rc=$?; [ $rc = 0 ] && ok "check — код 0, когда snapd не занят" || bad "check код $rc"
+
+echo "2) run: удаляет обе (в т.ч. disabled,classic), ставит отметку, пишет журнал"
+reset; "$C" run >/dev/null; rc=$?
+[ $rc = 0 ] && ok "код 0" || bad "код $rc"
+[ "$(wc -l < "$STUB/calls")" = 2 ] && ok "2 вызова remove" || bad "вызовы: $(cat "$STUB/calls")"
+grep -q 'remove code --revision=205' "$STUB/calls" && ok "disabled,classic распознан" || bad "disabled,classic пропущен"
+grep -q 'remove firefox --revision=7600' "$STUB/calls" && bad "удалил ТЕКУЩУЮ ревизию" || ok "текущая ревизия не тронута"
+[ -f "$T/state/last-ok" ] && ok "отметка last-ok" || bad "нет отметки"
+grep -q 'итог: удалено 2, освобождено ~5 МБ' "$T/log" && ok "итог в журнале" || bad "журнал: $(cat "$T/log")"
+
+echo "3) auto со свежей отметкой — тихо, без вызовов и без строки в журнале"
+reset; mkdir -p "$T/state"; touch "$T/state/last-ok"; out=$("$C" auto); rc=$?
+[ $rc = 0 ] && [ -z "$out" ] && [ ! -f "$STUB/calls" ] && [ ! -f "$T/log" ] && ok "тихий выход" || bad "rc=$rc out=$out"
+
+echo "4) auto с отметкой старше 72 ч — чистит"
+reset; mkdir -p "$T/state"; touch -d '-73 hours' "$T/state/last-ok"; "$C" auto >/dev/null; rc=$?
+[ $rc = 0 ] && [ "$(wc -l < "$STUB/calls" 2>/dev/null)" = 2 ] && ok "почистил" || bad "rc=$rc"
+[ "$(( $(date +%s) - $(stat -c %Y "$T/state/last-ok") ))" -lt 60 ] && ok "отметка обновлена" || bad "отметка старая"
+
+echo "5) auto, отметки нет, snapd занят (Doing) — откладывает, код 0, отметки нет"
+reset; printf 'ID   Status  Spawn  Ready  Summary\n12   Doing   today  -      Auto-refresh snap "firefox"\n' > "$STUB/changes"
+out=$("$C" auto); rc=$?
+[ $rc = 0 ] && ok "код 0" || bad "код $rc"
+grep -q 'отложено' <<<"$out" && ok "отложено" || bad "out=$out"
+[ ! -f "$STUB/calls" ] && [ ! -f "$T/state/last-ok" ] && ok "ничего не удалено, отметки нет" || bad "удалял или поставил отметку"
+
+echo "6) одна ревизия не удаляется — код 1 (служба упадёт, видно в Beszel), отметки нет, вторая удалена"
+reset; echo firefox > "$STUB/fail"; out=$("$C" run); rc=$?
+[ $rc = 1 ] && ok "код 1" || bad "код $rc"
+grep -q '!!! не удалилась: firefox' <<<"$out" && ok "ошибка видна" || bad "out=$out"
+grep -q 'удалена: code ревизия 205' <<<"$out" && ok "вторая удалена" || bad "вторая не удалена"
+[ ! -f "$T/state/last-ok" ] && ok "отметки нет — повтор через 6 ч" || bad "отметка при ошибке"
+
+echo "7) remove упал из-за «change in progress» — отложено, код 0, отметки нет"
+reset; echo firefox > "$STUB/busy"; out=$("$C" run); rc=$?
+[ $rc = 0 ] && grep -q 'отложено: firefox' <<<"$out" && [ ! -f "$T/state/last-ok" ] && ok "отложено" || bad "rc=$rc out=$out"
+
+echo "8) старых ревизий нет — «нет», код 0, отметка ставится"
+reset; awk '$NF !~ /disabled/' "$STUB/list" > "$STUB/l2" && mv "$STUB/l2" "$STUB/list"; out=$("$C" run); rc=$?
+[ $rc = 0 ] && grep -q 'старых ревизий нет' <<<"$out" && [ -f "$T/state/last-ok" ] && ok "нет ревизий" || bad "rc=$rc out=$out"
+
+echo "9) snap не установлен — код 0"
+reset; out=$(SNAPD_CLEANER_SNAP=/nonexistent/snap "$C" run); rc=$?
+[ $rc = 0 ] && grep -q 'snap не установлен' <<<"$out" && ok "без snap" || bad "rc=$rc out=$out"
+
+echo "10) журнал обрезается до 500 строк, если стал больше 800"
+reset; seq 1 900 > "$T/log"; "$C" run >/dev/null
+n=$(wc -l < "$T/log"); [ "$n" -gt 500 ] && [ "$n" -lt 520 ] && ok "обрезан ($n строк)" || bad "строк: $n"
+
+tg_env() {   # тестовый файл бота (как /etc/container-notify.env)
+  printf 'TG_BOT_TOKEN=123456:TESTTOKENxyz\nTG_CHAT_ID=-100777\nHOST_LABEL=test-pc\n' > "$T/notify.env"
+  chmod 600 "$T/notify.env"   # как настоящий файл; без chmod папка с ACL other::rwx дала бы 666
+  export SNAPD_CLEANER_NOTIFY_ENV=$T/notify.env
+}
+
+echo "12) удалено — одно тихое сообщение: заголовок, итог, имена, подпись ПК; токен не в аргументах curl"
+reset; tg_env; "$C" run >/dev/null; rc=$?
+[ $rc = 0 ] && [ "$(grep -c '^----$' "$STUB/curl-args" 2>/dev/null)" = 1 ] && ok "одно сообщение" || bad "rc=$rc вызовов: $(grep -c '^----$' "$STUB/curl-args" 2>/dev/null)"
+a=$(cat "$STUB/curl-args" 2>/dev/null)
+grep -q '🧹 snap: старые ревизии очищены' <<<"$a" && ok "заголовок" || bad "заголовок: $a"
+grep -q 'удалено 2 · освобождено 5 МБ' <<<"$a" && ok "итог" || bad "итог"
+grep -q '^firefox, code$' <<<"$a" && ok "имена" || bad "имена"
+grep -q '<i>🖥 test-pc · snapd-daily-cleaner</i>' <<<"$a" && ok "подпись ПК" || bad "подпись"
+grep -q 'disable_notification=true' <<<"$a" && ok "без звука" || bad "со звуком"
+grep -q 'chat_id=-100777' <<<"$a" && ok "чат" || bad "чат"
+grep -q 'TESTTOKEN' <<<"$a" && bad "токен в аргументах curl" || ok "токен не в аргументах"
+grep -q 'bot123456:TESTTOKENxyz/sendMessage' "$STUB/curl-cfg" && ok "токен — через -K" || bad "конфиг curl"
+grep -q 'Telegram: отправлено' "$T/log" && ok "в журнале «отправлено»" || bad "журнал"
+
+echo "13) ошибка удаления — сообщение со звуком и «не удалилось»"
+reset; tg_env; echo firefox > "$STUB/fail"; "$C" run >/dev/null
+a=$(cat "$STUB/curl-args" 2>/dev/null)
+grep -q '⚠️ snap: не все старые ревизии удалились' <<<"$a" && grep -q 'не удалилось: firefox (повтор через 6 ч)' <<<"$a" && grep -q 'disable_notification=false' <<<"$a" && ok "громкое с ошибкой" || bad "$a"
+
+echo "14) нечего удалять / snapd занят — без сообщения"
+reset; tg_env; awk '$NF !~ /disabled/' "$STUB/list" > "$STUB/l2" && mv "$STUB/l2" "$STUB/list"; "$C" run >/dev/null
+[ ! -f "$STUB/curl-args" ] && ok "нечего — молча" || bad "сообщение при «нечего»"
+reset; tg_env; printf 'ID Status Spawn Ready Summary\n1 Doing x - y\n' > "$STUB/changes"; "$C" run >/dev/null
+[ ! -f "$STUB/curl-args" ] && ok "занят — молча" || bad "сообщение при «занят»"
+
+echo "15) нет файла бота — код 0, в журнале «итог только в журнале», curl не вызывается"
+reset; export SNAPD_CLEANER_NOTIFY_ENV=$T/none; "$C" run >/dev/null; rc=$?
+[ $rc = 0 ] && [ ! -f "$STUB/curl-args" ] && grep -q 'итог только в журнале' "$T/log" && ok "без файла" || bad "rc=$rc"
+
+echo "16) Telegram не отвечает — 3 попытки, код службы 0 (чистка удалась)"
+reset; tg_env; printf 500 > "$STUB/curl-code"; "$C" run >/dev/null; rc=$?
+[ $rc = 0 ] && [ "$(grep -c '^----$' "$STUB/curl-args")" = 3 ] && grep -q 'Telegram: не отправилось' "$T/log" && ok "3 попытки, код 0" || bad "rc=$rc"
+
+echo "17) крупный объём — «1,9 ГБ»"
+reset; tg_env; rm -f "$T/snaps"/*; truncate -s 1500M "$T/snaps/firefox_7500.snap"; truncate -s 455M "$T/snaps/code_205.snap"; "$C" run >/dev/null
+grep -q 'освобождено 1,9 ГБ' "$STUB/curl-args" && ok "1955 МБ → 1,9 ГБ" || bad "$(grep освобождено "$STUB/curl-args")"
+
+echo "18) snap changes вызывается без --color (у snap changes такого флага нет)"
+grep -q -- '--color' "$STUB/changes-calls" && bad "changes с --color" || ok "changes без --color"
+
+echo "19) snapd не отвечает на «snap changes» — отложено, код 0, отметки нет, без сообщения"
+reset; tg_env; touch "$STUB/changes-fail"; out=$("$C" run); rc=$?
+[ $rc = 0 ] && grep -q 'отложено' <<<"$out" && [ ! -f "$STUB/calls" ] && [ ! -f "$T/state/last-ok" ] && [ ! -f "$STUB/curl-args" ] && ok "занят/не отвечает" || bad "rc=$rc out=$out"
+
+echo "20) snapd не отвечает на «snap list» — код 1, отметки нет (а не «нечего удалять» на 3 дня)"
+reset; tg_env; touch "$STUB/list-fail"; out=$("$C" run); rc=$?
+[ $rc = 1 ] && grep -q 'snap list не ответил' <<<"$out" && [ ! -f "$T/state/last-ok" ] && ok "сбой snap list" || bad "rc=$rc out=$out"
+reset; touch "$STUB/list-fail"; "$C" check >/dev/null 2>&1; rc=$?; [ $rc = 1 ] && ok "check — код 1" || bad "check код $rc"
+
+echo "21) тот же сбой второй раз — второго алерта нет; новый сбой — снова громко"
+reset; tg_env; echo firefox > "$STUB/fail"; "$C" run >/dev/null; "$C" run >/dev/null
+[ "$(grep -c '^----$' "$STUB/curl-args")" = 1 ] && ok "одно сообщение на два одинаковых сбоя" || bad "сообщений: $(grep -c '^----$' "$STUB/curl-args")"
+grep -q 'алерт уже был' "$T/log" && ok "в журнале «алерт уже был»" || bad "журнал"
+[ -f "$T/state/failed" ] && ok "файл failed есть" || bad "нет файла failed"
+rm -f "$STUB/fail"; "$C" run >/dev/null
+[ ! -f "$T/state/failed" ] && ok "после удачи failed убран" || bad "failed остался"
+
+echo "22) файл бота могут менять другие (666) или владелец не root — Telegram пропущен"
+reset; tg_env; chmod 666 "$T/notify.env"; "$C" run >/dev/null; rc=$?
+[ $rc = 0 ] && [ ! -f "$STUB/curl-args" ] && grep -q 'Telegram пропущен' "$T/log" && ok "666 — пропущен" || bad "rc=$rc"
+reset; tg_env; chown 65534 "$T/notify.env"; "$C" run >/dev/null
+[ ! -f "$STUB/curl-args" ] && ok "не root — пропущен" || bad "отправил при чужом владельце"
+
+echo "23) файл бота не выполняется; HOST_LABEL экранируется; кривой токен — пропуск"
+reset; tg_env
+# shellcheck disable=SC2016  # $(…) в одинарных кавычках нарочно: строка должна попасть в файл как есть
+printf 'HOST_LABEL=$(touch %s/pwned)<b>x</b>\n' "$T" >> "$T/notify.env"
+"$C" run >/dev/null
+[ ! -e "$T/pwned" ] && ok "\$(…) не выполнен" || bad "файл бота выполнился"
+grep -q '&lt;b&gt;x&lt;/b&gt;' "$STUB/curl-args" && ok "HOST_LABEL экранирован" || bad "$(grep '🖥' "$STUB/curl-args")"
+reset; tg_env; sed -i 's/^TG_BOT_TOKEN=.*/TG_BOT_TOKEN=abc def/' "$T/notify.env"; "$C" run >/dev/null
+[ ! -f "$STUB/curl-args" ] && grep -q 'не похож на токен' "$T/log" && ok "кривой токен — пропуск" || bad "кривой токен"
+export SNAPD_CLEANER_NOTIFY_ENV=$T/none
+
+echo "24) вторая чистка, пока первая держит блокировку — «уже идёт», код 0, ничего не удалено"
+reset; mkdir -p "$T/state"; flock "$T/state/lock" sleep 3 & sleep 0.5
+out=$("$C" run); rc=$?; wait
+[ $rc = 0 ] && grep -q 'уже идёт' <<<"$out" && [ ! -f "$STUB/calls" ] && ok "блокировка" || bad "rc=$rc out=$out"
+
+echo "25) журнал — символическая ссылка: отказ, в цель не пишет"
+reset; echo keep > "$T/target"; ln -s "$T/target" "$T/log"; "$C" run >/dev/null 2>&1; rc=$?
+[ $rc = 1 ] && [ "$(cat "$T/target")" = keep ] && ok "ссылка — отказ" || bad "rc=$rc"
+rm -f "$T/log" "$T/target"
+
+echo "11) синтаксис"
+for f in snapd-daily-cleaner install.sh deploy.sh; do bash -n "$HERE/$f" && ok "bash -n $f" || bad "bash -n $f"; done
+# только замечания к нашим юнитам: чужие юниты системы тоже печатают предупреждения; бинарника в /usr/local/sbin
+# до установки нет — это не ошибка юнита
+if command -v systemd-analyze >/dev/null; then
+  v=$(systemd-analyze verify "$HERE/snapd-daily-cleaner.timer" "$HERE/snapd-daily-cleaner.service" 2>&1 | grep 'snapd-daily-cleaner' | grep -v 'is not executable')
+  [ -z "$v" ] && ok "systemd-analyze verify" || bad "verify: $v"
+fi
+
+echo "ИТОГО: прошло $pass, не прошло $fail"
+[ "$fail" = 0 ]
