@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.4.0 — 2026-12-28
+
+- Optional alert gateway client. If `/usr/local/sbin/tv-send` and a non-empty `/etc/telegram-visord.env` exist, the
+  message (without its own footer) goes to `tv-send -s snapd-daily-cleaner -l info|warn`; the gateway queues it and
+  adds the footer. If `tv-send` fails, the message goes straight to Telegram as before.
+- Paths can be changed with `SNAPD_CLEANER_TV_SEND` / `SNAPD_CLEANER_TV_CONF`; tests never call a real `tv-send`.
+- 95 checks.
+
 ## 1.3.1 — 2026-12-27
 
 - 400 «chat not found», «message thread not found», «group chat was upgraded to a supergroup», «not enough rights» и
