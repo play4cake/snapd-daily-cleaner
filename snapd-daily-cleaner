@@ -16,6 +16,8 @@
 # Если snapd занят (идёт refresh — например, автообновление), чистка откладывается до следующего срабатывания таймера.
 # 2026-12-27 (1.3.0): нет связи с Telegram (домашний ПК без VPN, сбой сети) — сообщение не теряется: ждёт в очереди
 # STATE/tg-queue и уходит при следующем запуске таймера (каждые 6 ч) с пометкой «задержано».
+# 2026-12-27 (1.3.1): 400 «chat not found / thread not found / upgraded to a supergroup» (опечатка в TG_CHAT_ID,
+# бот без прав) — тоже ждёт в очереди, как 401/403/404; раньше такое сообщение пропускалось навсегда.
 set -uo pipefail
 umask 022   # журнал и файлы состояния — не для записи другими, даже при ручном запуске с umask 000
 
@@ -84,25 +86,48 @@ tg_cfg() {    # прочитать и проверить файл бота → T
   return 0
 }
 
-tg_post() {   # tg_post <громко 0|1> <готовый HTML> → печатает HTTP-код (000 — нет связи); после tg_cfg
-  local silent=true
+tg_post() {   # tg_post <громко 0|1> <готовый HTML> → печатает «код» или «код пояснение» (000 — нет связи); после tg_cfg
+  local silent=true out code desc=""
   [ "$1" = 1 ] && silent=false
-  # токен — через -K (stdin), а не в командной строке: в ps его не видно; ошибки curl — не в журнал
-  printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TG_BOT_TOKEN" |
-    "$CURL" -sS -K - --max-time 20 -o /dev/null -w '%{http_code}' \
+  # токен — через -K (stdin), а не в командной строке: в ps его не видно; ошибки curl — не в журнал.
+  # Ответ (JSON Bot API) + перевод строки + код: пояснение нужно, чтобы отличить 400 «chat not found» (1.3.1)
+  out=$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TG_BOT_TOKEN" |
+    "$CURL" -sS -K - --max-time 20 -w '\n%{http_code}' \
       --data-urlencode "chat_id=${TG_CHAT_ID}" \
       ${TG_THREAD_ID:+--data-urlencode "message_thread_id=${TG_THREAD_ID}"} \
       --data-urlencode "text=$2" \
-      -d "parse_mode=HTML" -d "disable_notification=${silent}" -d "disable_web_page_preview=true" 2>/dev/null
+      -d "parse_mode=HTML" -d "disable_notification=${silent}" -d "disable_web_page_preview=true" 2>/dev/null)
+  code=${out##*$'\n'}
+  [[ $code =~ ^[0-9]{3}$ ]] || code=000
+  [[ $code != 200 && $out == *$'\n'* ]] && desc=$(tg_desc "${out%$'\n'*}")
+  printf '%s%s' "$code" "${desc:+ $desc}"
 }
 
-rejected() {  # Telegram отверг само сообщение (400 — кривой текст/чат, 413 — слишком большое): повтор не поможет
-  # 401/403/404 — не сообщение, а настройка бота (токен отозван, бот убран из чата): такое ждёт в очереди, пока бота
-  # не починят (2026-12-27, проверка перед публикацией: иначе опечатка в токене стёрла бы всю очередь)
-  [[ $1 == 400 || $1 == 413 ]]
+tg_desc() {   # пояснение из ответа Bot API ({"ok":false,…,"description":"…"}) для журнала: только безопасные символы,
+  # похожее на токен — замазано (по образцу hw-error-notify 1.0.2), не длиннее 200
+  local d
+  d=$(printf '%s' "${1:0:65536}" | grep -o '"description":"[^"]*"' | head -n 1 | sed 's/^"description":"//; s/"$//')
+  d=$(printf '%s' "$d" | LC_ALL=C tr -cd 'A-Za-z0-9 .,:;()_/-' | sed -E 's/[0-9]+:[A-Za-z0-9_-]{20,}/<токен>/g')
+  printf '%s' "${d:0:200}"
 }
 
-bot_broken() { [[ $1 == 401 || $1 == 403 || $1 == 404 ]]; }
+# 400, которые на деле про настройку бота, а не про текст сообщения (опечатка в TG_CHAT_ID / TG_THREAD_ID, группа
+# стала супергруппой, у бота нет прав) — такие ждут в очереди, как 401/403/404 (1.3.1, как в hw-error-notify 1.0.2)
+BOT_PROBLEM='chat not found|thread not found|upgraded to a supergroup|bot was (kicked|blocked)|not enough rights|have no rights|not a member'
+
+bot_broken() {   # bot_broken <«код» или «код пояснение»> — настройка бота сломана (токен отозван, бот убран из чата…)
+  local c=${1%% *} d=""
+  [[ $1 == *' '* ]] && d=${1#* }
+  [[ $c == 401 || $c == 403 || $c == 404 ]] && return 0
+  [[ $c == 400 && ${d,,} =~ $BOT_PROBLEM ]]
+}
+
+rejected() {  # Telegram отверг само сообщение (400 — кривой текст, 413 — слишком большое): повтор не поможет
+  # 401/403/404 и 400 про чат/тему/права — не сообщение, а настройка бота: такое ждёт в очереди, пока бота
+  # не починят (2026-12-27, проверка перед публикацией: иначе опечатка в токене или id чата стёрла бы всю очередь)
+  local c=${1%% *}
+  [[ $c == 400 || $c == 413 ]] && ! bot_broken "$1"
+}
 
 queue_put() { # queue_put <громко 0|1> <готовый HTML>
   local f old
