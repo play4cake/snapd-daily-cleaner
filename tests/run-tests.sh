@@ -48,7 +48,7 @@ chmod +x "$T/bin/curl"
 export STUB=$T/stub SNAPS=$T/snaps
 export SNAPD_CLEANER_SNAP=$T/bin/snap SNAPD_CLEANER_STATE=$T/state SNAPD_CLEANER_LOG=$T/log SNAPD_CLEANER_SNAPS_DIR=$T/snaps
 # Telegram в тестах — только заглушка: настоящий /etc/container-notify.env на машине не читается никогда
-export SNAPD_CLEANER_CURL=$T/bin/curl SNAPD_CLEANER_NOTIFY_ENV=$T/none SNAPD_CLEANER_TG_RETRY_S=0
+export SNAPD_CLEANER_CURL=$T/bin/curl SNAPD_CLEANER_NOTIFY_ENV=$T/none SNAPD_CLEANER_TG_RETRY_S=0 SNAPD_CLEANER_QUEUE_GAP_S=0
 C=$HERE/snapd-daily-cleaner
 reset() {
   rm -rf "$T/state" "$T/log" "$STUB"/{calls,fail,busy,changes,changes-fail,changes-calls,list-fail,curl-args,curl-cfg,curl-code} "$T/pwned" "$T/snaps"/* "$T/notify.env"
@@ -214,6 +214,7 @@ q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
 [ $rc = 0 ] && [ "$q" = 1 ] && grep -q 'в очереди (1)' "$T/log" && ok "в очереди" || bad "rc=$rc в очереди: $q"
 # последние 3 цифры: setgid у временной папки (наследуется) не про доступ других
 perm=$(stat -c %a "$T/state/tg-queue" 2>/dev/null); [ "${perm: -3}" = 700 ] && ok "папка очереди 700" || bad "права очереди: $perm"
+! grep -rq TESTTOKEN "$T/state/tg-queue" && ok "токена в очереди нет" || bad "токен в файле очереди"
 
 echo "27) связь появилась — следующий запуск таймера (чистка ещё не нужна) отправляет задержанное, очередь пуста"
 rm -f "$STUB/curl-code" "$STUB/curl-args" "$STUB/calls"; "$C" auto >/dev/null; rc=$?
@@ -230,13 +231,29 @@ q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
 reset; tg_env; printf 429 > "$STUB/curl-code"; "$C" run >/dev/null
 [ "$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)" = 1 ] && ok "429 — в очередь" || bad "429"
 
+echo "28a) бот сломан (401 — токен отозван/опечатка): сообщение ждёт, очередь не стирается; громкое остаётся громким"
+reset; tg_env; echo firefox > "$STUB/fail"; printf 401 > "$STUB/curl-code"; "$C" run >/dev/null
+q=$(find "$T/state/tg-queue" -type f -name '*-1' 2>/dev/null | wc -l)
+[ "$q" = 1 ] && [ "$(grep -c '^----$' "$STUB/curl-args")" = 1 ] && grep -q 'не принимает бота' "$T/log" && ok "401 — в очередь (громкое), без 3 попыток" || bad "громких в очереди: $q"
+# отметка «чистка была» — следующие запуски таймера только разбирают очередь
+rm -f "$STUB/curl-args" "$STUB/calls" "$STUB/fail"; touch "$T/state/last-ok"; "$C" auto >/dev/null   # всё ещё 401
+[ "$(find "$T/state/tg-queue" -type f | wc -l)" = 1 ] && grep -q 'очередь: Telegram не принимает бота' "$T/log" && ok "401 при разборе — очередь цела" || bad "очередь стёрта"
+rm -f "$STUB/curl-code" "$STUB/curl-args"; "$C" auto >/dev/null             # бота починили
+[ "$(find "$T/state/tg-queue" -type f | wc -l)" = 0 ] && grep -q 'disable_notification=false' "$STUB/curl-args" && ok "отправлено громко" || bad "громкость: $(grep disable_notification "$STUB/curl-args")"
+reset; mkdir -p "$T/state/tg-queue"; chmod 700 "$T/state/tg-queue"; printf x > "$T/state/tg-queue/1000-1-0"; "$C" auto >/dev/null
+grep -q 'Telegram не настроен' "$T/log" && [ -f "$T/state/tg-queue/1000-1-0" ] && ok "нет файла бота — очередь ждёт, строка в журнале" || bad "без файла бота"
+
 echo "29) очередь: не больше 20, чужие файлы не трогаются; без связи — стоп на первом"
 reset; tg_env; mkdir -p "$T/state/tg-queue"; chmod 700 "$T/state/tg-queue"
 for i in $(seq 1 25); do printf 'старое %s' "$i" > "$T/state/tg-queue/$((1000 + i))-1-0"; done
-echo evil > "$T/state/tg-queue/evil"
+echo evil > "$T/state/tg-queue/evil"; echo half > "$T/state/tg-queue/999-1-0.tmp"; ln -s /etc/hostname "$T/state/tg-queue/998-1-0"
 printf 000 > "$STUB/curl-code"; "$C" run >/dev/null
 q=$(find "$T/state/tg-queue" -type f -name '*-*-[01]' | wc -l)
-[ "$q" = 20 ] && [ -f "$T/state/tg-queue/evil" ] && [ ! -f "$T/state/tg-queue/1001-1-0" ] && ok "20, старые выпали" || bad "в очереди $q"
+old6=0; for i in 1 2 3 4 5 6; do [ -e "$T/state/tg-queue/$((1000 + i))-1-0" ] && old6=$((old6 + 1)); done
+[ "$q" = 20 ] && [ "$old6" = 0 ] && [ -f "$T/state/tg-queue/1007-1-0" ] && ok "20: шесть самых старых выпали" || bad "в очереди $q, старых осталось $old6"
+[ -f "$T/state/tg-queue/evil" ] && [ -f "$T/state/tg-queue/999-1-0.tmp" ] && [ -L "$T/state/tg-queue/998-1-0" ] && ok "чужие файлы, .tmp и ссылка не тронуты" || bad "чужие файлы"
+new=$(find "$T/state/tg-queue" -type f -regextype posix-extended -regex '.*/[0-9]{9,}-[0-9]+-[01]' | wc -l)
+[ "$new" = 1 ] && ok "новое сообщение в очереди" || bad "нового: $new"
 # при «нет связи» разбор очереди — одна попытка, дальше стоп (25 сообщений не ждут по 20 с каждое)
 grep -q 'связи с Telegram всё ещё нет' "$T/log" && ok "стоп на первом" || bad "журнал"
 [ "$(grep -c '^----$' "$STUB/curl-args")" = 4 ] && ok "1 попытка очереди + 3 нового" || bad "вызовов curl: $(grep -c '^----$' "$STUB/curl-args")"

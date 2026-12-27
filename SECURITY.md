@@ -11,8 +11,9 @@
   `/root/snap`.
 - **It writes** only `/var/log/snapd-daily-cleaner.log` and `/var/lib/snapd-daily-cleaner/` (time of the last good
   run, names that failed last time, a lock file, and `tg-queue/`: up to 20 unsent Telegram messages in a mode 700
-  folder; they hold the report text and the machine name, never the token). It refuses a log that is a symbolic link, trims the log through a
-  `mktemp` file and runs with `umask 022`. Only one run at a time (`flock`).
+  folder; they hold the report text and the machine name, never the token, which a test checks). It refuses a log
+  that is a symbolic link, trims the log through a `mktemp` file and runs with `umask 022`. Only one run at a time
+  (`flock`).
 - **The Telegram file** `/etc/container-notify.env` is optional. It is **read as text, never sourced or run**: only
   `TG_BOT_TOKEN`, `TG_CHAT_ID`, `HOST_LABEL` and `TG_THREAD_ID` are taken from it, and each is checked against the
   expected format. The file must belong to root and must not be writable by group or others (keep it at `600`),
