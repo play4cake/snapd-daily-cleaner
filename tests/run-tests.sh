@@ -51,6 +51,8 @@ export STUB=$T/stub SNAPS=$T/snaps
 export SNAPD_CLEANER_SNAP=$T/bin/snap SNAPD_CLEANER_STATE=$T/state SNAPD_CLEANER_LOG=$T/log SNAPD_CLEANER_SNAPS_DIR=$T/snaps
 # Telegram в тестах — только заглушка: настоящий /etc/container-notify.env на машине не читается никогда
 export SNAPD_CLEANER_CURL=$T/bin/curl SNAPD_CLEANER_NOTIFY_ENV=$T/none SNAPD_CLEANER_TG_RETRY_S=0 SNAPD_CLEANER_QUEUE_GAP_S=0
+# 1.4.0: настоящий клиент шлюза (tv-send) на машине с тестами не вызывается никогда — только заглушка в тесте 30
+export SNAPD_CLEANER_TV_SEND=$T/none SNAPD_CLEANER_TV_CONF=$T/none
 C=$HERE/snapd-daily-cleaner
 reset() {
   rm -rf "$T/state" "$T/log" "$STUB"/{calls,fail,busy,changes,changes-fail,changes-calls,list-fail,curl-args,curl-cfg,curl-code,curl-body} "$T/pwned" "$T/snaps"/* "$T/notify.env"
@@ -283,6 +285,30 @@ new=$(find "$T/state/tg-queue" -type f -regextype posix-extended -regex '.*/[0-9
 grep -q 'связи с Telegram всё ещё нет' "$T/log" && ok "стоп на первом" || bad "журнал"
 [ "$(grep -c '^----$' "$STUB/curl-args")" = 4 ] && ok "1 попытка очереди + 3 нового" || bad "вызовов curl: $(grep -c '^----$' "$STUB/curl-args")"
 out=$("$C" status); grep -q 'в очереди Telegram (не было связи): 20' <<<"$out" && ok "status показывает очередь" || bad "status: $out"
+
+echo "30) шлюз telegram-visord (1.4.0): есть tv-send и ключ — через шлюз; отказ — напрямую; нет ключа — шлюз не зовём"
+cat > "$T/bin/tv-send" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" > "$STUB/tv-args"; echo "$TV_CONF" > "$STUB/tv-conf"; cat > "$STUB/tv-stdin"
+exit "$(cat "$STUB/tv-code" 2>/dev/null || echo 0)"
+EOF
+chmod +x "$T/bin/tv-send"
+tvreset() { reset; tg_env; rm -f "$STUB"/tv-args "$STUB"/tv-conf "$STUB"/tv-stdin "$STUB"/tv-code; echo TV_TOKEN=x > "$T/tv.env"; }
+export SNAPD_CLEANER_TV_SEND=$T/bin/tv-send SNAPD_CLEANER_TV_CONF=$T/tv.env
+tvreset; "$C" run >/dev/null
+grep -qx -- '-s snapd-daily-cleaner -l info' "$STUB/tv-args" 2>/dev/null && ok "через шлюз, тихое — info" || bad "аргументы: $(cat "$STUB/tv-args" 2>/dev/null)"
+grep -qx "$T/tv.env" "$STUB/tv-conf" && ok "файл ключа передан (TV_CONF)" || bad "TV_CONF"
+grep -q '🧹 snap: старые ревизии очищены' "$STUB/tv-stdin" && ! grep -q '🖥' "$STUB/tv-stdin" && ok "текст без своей подписи" || bad "текст: $(cat "$STUB/tv-stdin")"
+[ ! -f "$STUB/curl-args" ] && ok "напрямую не слали" || bad "был curl"
+grep -q 'отправлено через шлюз' "$T/log" && ok "в журнале «через шлюз»" || bad "журнал"
+tvreset; echo firefox > "$STUB/fail"; "$C" run >/dev/null
+grep -qx -- '-s snapd-daily-cleaner -l warn' "$STUB/tv-args" && ok "ошибка удаления — warn" || bad "уровень: $(cat "$STUB/tv-args")"
+tvreset; echo 2 > "$STUB/tv-code"; "$C" run >/dev/null
+[ -f "$STUB/curl-args" ] && grep -q '<i>🖥 test-pc · snapd-daily-cleaner</i>' "$STUB/curl-args" && ok "шлюз отказал — напрямую со своей подписью" || bad "запасной путь"
+grep -q 'tv-send код 2' "$T/log" && ok "код отказа в журнале" || bad "журнал отказа"
+tvreset; : > "$T/tv.env"; "$C" run >/dev/null
+[ ! -f "$STUB/tv-args" ] && [ -f "$STUB/curl-args" ] && ok "пустой файл ключа — шлюз не зовём" || bad "пустой ключ"
+export SNAPD_CLEANER_TV_SEND=$T/none SNAPD_CLEANER_TV_CONF=$T/none
 
 echo "11) синтаксис"
 for f in snapd-daily-cleaner install.sh deploy.sh; do bash -n "$HERE/$f" && ok "bash -n $f" || bad "bash -n $f"; done

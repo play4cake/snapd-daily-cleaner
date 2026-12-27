@@ -33,6 +33,11 @@ FAILED=$STATE/failed      # имена, что не удалились в про
 # github.com/play4cake/container-notify). Нет файла — итог только в журнале.
 NOTIFY_ENV=${SNAPD_CLEANER_NOTIFY_ENV:-/etc/container-notify.env}
 CURL=${SNAPD_CLEANER_CURL:-curl}
+# 1.4.0 (2026-12-28): клиент шлюза алертов telegram-visord-notify. Если он стоит (tv-send + файл с ключом машины) —
+# сообщение уходит через него (очередь шлюза, бот машины, подпись «snapd-daily-cleaner · машина» ставит шлюз);
+# нет tv-send или он отказал — напрямую в Telegram, как раньше.
+TV_SEND=${SNAPD_CLEANER_TV_SEND:-/usr/local/sbin/tv-send}
+TV_CONF=${SNAPD_CLEANER_TV_CONF:-/etc/telegram-visord.env}
 QUEUE=$STATE/tg-queue     # неотправленные сообщения (файл = готовый текст; имя «время-pid-громко»)
 QUEUE_MAX=20              # больше не храним — старые выпадают
 
@@ -173,7 +178,14 @@ queue_flush() {   # отправить задержанное; при перво
 }
 
 tg_send() {   # tg_send <громко 0|1> <текст>
-  local loud="$1" text="$2" code TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_LABEL
+  local loud="$1" text="$2" code rc TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_LABEL
+  if [ -x "$TV_SEND" ] && [ -s "$TV_CONF" ]; then
+    # tv-send сам держит очередь, если шлюз недоступен: код 0 = отправлено или ждёт у него
+    html "$text" | TV_CONF="$TV_CONF" "$TV_SEND" -s snapd-daily-cleaner -l "$([ "$loud" = 1 ] && echo warn || echo info)" >/dev/null 2>&1
+    rc=$?
+    [ "$rc" = 0 ] && { echo "Telegram: отправлено через шлюз telegram-visord"; return 0; }
+    echo "шлюз telegram-visord не принял сообщение (tv-send код $rc) — шлю напрямую"
+  fi
   tg_cfg || return 1
   text="$(html "$text")"$'\n'"<i>🖥 $(html "${TG_LABEL:-$(hostname -s)}") · snapd-daily-cleaner</i>"
   for _ in 1 2 3; do

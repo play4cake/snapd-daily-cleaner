@@ -67,6 +67,10 @@ old `.snap` image in `/var/lib/snapd/snaps`.
 <a id="en-telegram"></a>
 ## 💬 Telegram
 
+**Alert gateway (1.4.0, optional).** If `/usr/local/sbin/tv-send` and a non-empty `/etc/telegram-visord.env` exist,
+messages go through that client (`tv-send -s snapd-daily-cleaner -l info|warn`, HTML text on stdin): the gateway
+queues them and adds the footer. If `tv-send` fails, the message goes straight to Telegram as described below.
+
 Optional. If `/etc/container-notify.env` exists (root, mode `600`; the same file as
 [container-notify](https://github.com/play4cake/container-notify) uses):
 
@@ -108,7 +112,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer`: `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh`: install, remove, status | runs from `/root/snapd-daily-cleaner` |
 | `deploy.sh`: copies the files to machines over ssh and runs `install.sh` there | — |
-| `tests/run-tests.sh`: 86 checks on fake `snap` and `curl` | — |
+| `tests/run-tests.sh`: 95 checks on fake `snap` and `curl` | — |
 
 <a id="en-install"></a>
 ## 🚀 Install
@@ -223,6 +227,10 @@ snapd после обновления оставляет предыдущую р
 <a id="ru-telegram"></a>
 ## 💬 Telegram
 
+**Шлюз алертов (1.4.0, по желанию).** Есть `/usr/local/sbin/tv-send` и непустой `/etc/telegram-visord.env` — сообщение
+уходит через этот клиент (`tv-send -s snapd-daily-cleaner -l info|warn`, HTML на stdin): очередь и подпись — у шлюза.
+tv-send отказал — напрямую в Telegram, как описано ниже.
+
 Необязательно. Если есть `/etc/container-notify.env` (владелец root, права `600`; тот же файл, что у
 [container-notify](https://github.com/play4cake/container-notify)):
 
@@ -264,7 +272,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer` — `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh` — установка, удаление, статус | запускается из `/root/snapd-daily-cleaner` |
 | `deploy.sh` — копирует файлы на машины по ssh и запускает там `install.sh` | — |
-| `tests/run-tests.sh` — 86 проверок на заглушках `snap` и `curl` | — |
+| `tests/run-tests.sh` — 95 проверок на заглушках `snap` и `curl` | — |
 
 <a id="ru-install"></a>
 ## 🚀 Установка
