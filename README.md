@@ -79,8 +79,13 @@ HOST_LABEL=<machine name for the signature>
 
 after a run that removed something you get one short silent message; with sound if a revision failed (once for the
 same failure, not every 6 hours). "Nothing to remove" and "snapd busy" send nothing. If Telegram does not answer:
-3 tries, and the run still counts as good. No file means the result goes only to the log. The messages are in
-Russian:
+3 tries, and the run still counts as good. No file means the result goes only to the log.
+
+**No connection to Telegram** (a desktop without VPN where the API is blocked, a network outage): the message waits in
+`/var/lib/snapd-daily-cleaner/tg-queue/` (mode 700, up to 20 messages, the oldest drop out) and is sent on the next
+timer run (every 6 hours, even when no cleanup is due) marked "⏳ delayed". Without a connection the queue gets one
+try and stops. A message Telegram rejects for good (4xx other than 429) is not queued. `status` shows the queue.
+The messages are in Russian:
 
 ```
 🧹 snap: старые ревизии очищены
@@ -99,7 +104,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer`: `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh`: install, remove, status | runs from `/root/snapd-daily-cleaner` |
 | `deploy.sh`: copies the files to machines over ssh and runs `install.sh` there | — |
-| `tests/run-tests.sh`: 58 checks on fake `snap` and `curl` | — |
+| `tests/run-tests.sh`: 70 checks on fake `snap` and `curl` | — |
 
 <a id="en-install"></a>
 ## 🚀 Install
@@ -146,7 +151,9 @@ revision left alone; the period; "busy" and "change in progress" put off with co
 and no timestamp; a failed `snap list` or `snap changes`; no snap; log trimming; the Telegram message, its silent and
 loud forms, no second alert for the same failure, the token off the curl command line; a bot file that is
 world-writable, owned by someone else, contains `$(…)` or a bad token; HTML in the machine name; the lock; a log
-that is a symbolic link; `bash -n` and `systemd-analyze verify`.
+that is a symbolic link; the Telegram queue (no connection → queued with mode 700, sent marked "delayed" on the next
+run, 400 not queued, 429 queued, at most 20, foreign files left alone, one try without a connection, shown by
+`status`); `bash -n` and `systemd-analyze verify`.
 
 <a id="en-undo"></a>
 ## ↩️ Undo
@@ -223,6 +230,11 @@ HOST_LABEL=<имя машины в подписи>
 (один раз на один и тот же сбой, а не каждые 6 ч). «Нечего удалять» и «snapd занят» — молча. Telegram не ответил —
 3 попытки, чистка всё равно считается удачной. Нет файла — итог только в журнале.
 
+**Нет связи с Telegram** (десктоп без VPN, где API заблокирован, сбой сети) — сообщение ждёт в
+`/var/lib/snapd-daily-cleaner/tg-queue/` (права 700, до 20 шт., старые выпадают) и уходит при следующем запуске
+таймера (каждые 6 ч, даже если чистка ещё не нужна) с пометкой «⏳ задержано». Без связи очередь — одна попытка и стоп.
+Сообщение, которое Telegram отверг насовсем (4xx, кроме 429), в очередь не ставится. `status` показывает очередь.
+
 ```
 🧹 snap: старые ревизии очищены
 удалено 6 · освобождено 1,9 ГБ
@@ -240,7 +252,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer` — `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh` — установка, удаление, статус | запускается из `/root/snapd-daily-cleaner` |
 | `deploy.sh` — копирует файлы на машины по ssh и запускает там `install.sh` | — |
-| `tests/run-tests.sh` — 58 проверок на заглушках `snap` и `curl` | — |
+| `tests/run-tests.sh` — 70 проверок на заглушках `snap` и `curl` | — |
 
 <a id="ru-install"></a>
 ## 🚀 Установка
@@ -286,7 +298,9 @@ sudo SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
 «занят» и «change in progress» — отложено с кодом 0; ошибка удаления — код 1 без отметки; `snap list` или
 `snap changes` не ответили; нет snap; обрезка журнала; сообщение в Telegram — тихое и громкое, без второго алерта на
 тот же сбой, токен не в командной строке curl; файл бота, доступный на запись всем, чужой, с `$(…)` или с кривым
-токеном; HTML в имени машины; блокировка; журнал-ссылка; `bash -n` и `systemd-analyze verify`.
+токеном; HTML в имени машины; блокировка; журнал-ссылка; очередь Telegram (нет связи → в очередь с правами 700,
+следующий запуск отправляет с пометкой «задержано», 400 — не в очередь, 429 — в очередь, не больше 20, чужие файлы не
+трогаются, без связи — одна попытка, `status`); `bash -n` и `systemd-analyze verify`.
 
 <a id="ru-undo"></a>
 ## ↩️ Откат

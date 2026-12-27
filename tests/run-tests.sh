@@ -208,6 +208,40 @@ reset; echo keep > "$T/target"; ln -s "$T/target" "$T/log"; "$C" run >/dev/null 
 [ $rc = 1 ] && [ "$(cat "$T/target")" = keep ] && ok "ссылка — отказ" || bad "rc=$rc"
 rm -f "$T/log" "$T/target"
 
+echo "26) нет связи с Telegram (код 000) — сообщение в очереди, код службы 0"
+reset; tg_env; printf 000 > "$STUB/curl-code"; "$C" run >/dev/null; rc=$?
+q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
+[ $rc = 0 ] && [ "$q" = 1 ] && grep -q 'в очереди (1)' "$T/log" && ok "в очереди" || bad "rc=$rc в очереди: $q"
+# последние 3 цифры: setgid у временной папки (наследуется) не про доступ других
+perm=$(stat -c %a "$T/state/tg-queue" 2>/dev/null); [ "${perm: -3}" = 700 ] && ok "папка очереди 700" || bad "права очереди: $perm"
+
+echo "27) связь появилась — следующий запуск таймера (чистка ещё не нужна) отправляет задержанное, очередь пуста"
+rm -f "$STUB/curl-code" "$STUB/curl-args" "$STUB/calls"; "$C" auto >/dev/null; rc=$?
+q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
+[ $rc = 0 ] && [ "$q" = 0 ] && [ "$(grep -c '^----$' "$STUB/curl-args")" = 1 ] && ok "отправлено одно" || bad "rc=$rc осталось $q"
+grep -q 'задержано: не было связи' "$STUB/curl-args" && grep -q 'test-pc' "$STUB/curl-args" && ok "пометка «задержано» и подпись" || bad "текст: $(grep -c задержано "$STUB/curl-args")"
+grep -q 'очередь: задержанное сообщение отправлено' "$T/log" && ok "в журнале" || bad "журнал"
+[ ! -f "$STUB/calls" ] && ok "чистка не запускалась (срок не подошёл)" || bad "чистка запускалась"
+
+echo "28) Telegram отверг сообщение (400) — не в очередь, 1 попытка"
+reset; tg_env; printf 400 > "$STUB/curl-code"; "$C" run >/dev/null
+q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
+[ "$q" = 0 ] && [ "$(grep -c '^----$' "$STUB/curl-args")" = 1 ] && grep -q 'отверг' "$T/log" && ok "400 — пропущено" || bad "в очереди $q"
+reset; tg_env; printf 429 > "$STUB/curl-code"; "$C" run >/dev/null
+[ "$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)" = 1 ] && ok "429 — в очередь" || bad "429"
+
+echo "29) очередь: не больше 20, чужие файлы не трогаются; без связи — стоп на первом"
+reset; tg_env; mkdir -p "$T/state/tg-queue"; chmod 700 "$T/state/tg-queue"
+for i in $(seq 1 25); do printf 'старое %s' "$i" > "$T/state/tg-queue/$((1000 + i))-1-0"; done
+echo evil > "$T/state/tg-queue/evil"
+printf 000 > "$STUB/curl-code"; "$C" run >/dev/null
+q=$(find "$T/state/tg-queue" -type f -name '*-*-[01]' | wc -l)
+[ "$q" = 20 ] && [ -f "$T/state/tg-queue/evil" ] && [ ! -f "$T/state/tg-queue/1001-1-0" ] && ok "20, старые выпали" || bad "в очереди $q"
+# при «нет связи» разбор очереди — одна попытка, дальше стоп (25 сообщений не ждут по 20 с каждое)
+grep -q 'связи с Telegram всё ещё нет' "$T/log" && ok "стоп на первом" || bad "журнал"
+[ "$(grep -c '^----$' "$STUB/curl-args")" = 4 ] && ok "1 попытка очереди + 3 нового" || bad "вызовов curl: $(grep -c '^----$' "$STUB/curl-args")"
+out=$("$C" status); grep -q 'в очереди Telegram (не было связи): 20' <<<"$out" && ok "status показывает очередь" || bad "status: $out"
+
 echo "11) синтаксис"
 for f in snapd-daily-cleaner install.sh deploy.sh; do bash -n "$HERE/$f" && ok "bash -n $f" || bad "bash -n $f"; done
 # только замечания к нашим юнитам: чужие юниты системы тоже печатают предупреждения; бинарника в /usr/local/sbin
