@@ -37,11 +37,13 @@ remove)
 esac
 EOF
 chmod +x "$T/bin/snap"
-# заглушка curl: аргументы и конфиг (stdin, там URL с токеном) — в файлы, ответ 200 (или $STUB/curl-code)
+# заглушка curl: аргументы и конфиг (stdin, там URL с токеном) — в файлы, ответ 200 (или $STUB/curl-code);
+# $STUB/curl-body — тело ответа Bot API: печатается до кода через перевод строки, как у -w '\n%{http_code}'
 cat > "$T/bin/curl" <<'EOF'
 #!/bin/bash
 { printf '%s\n' "$@"; echo "----"; } >> "$STUB/curl-args"
 cat > "$STUB/curl-cfg"
+if [ -f "$STUB/curl-body" ]; then cat "$STUB/curl-body"; printf '\n'; fi
 cat "$STUB/curl-code" 2>/dev/null || printf 200
 EOF
 chmod +x "$T/bin/curl"
@@ -51,7 +53,7 @@ export SNAPD_CLEANER_SNAP=$T/bin/snap SNAPD_CLEANER_STATE=$T/state SNAPD_CLEANER
 export SNAPD_CLEANER_CURL=$T/bin/curl SNAPD_CLEANER_NOTIFY_ENV=$T/none SNAPD_CLEANER_TG_RETRY_S=0 SNAPD_CLEANER_QUEUE_GAP_S=0
 C=$HERE/snapd-daily-cleaner
 reset() {
-  rm -rf "$T/state" "$T/log" "$STUB"/{calls,fail,busy,changes,changes-fail,changes-calls,list-fail,curl-args,curl-cfg,curl-code} "$T/pwned" "$T/snaps"/* "$T/notify.env"
+  rm -rf "$T/state" "$T/log" "$STUB"/{calls,fail,busy,changes,changes-fail,changes-calls,list-fail,curl-args,curl-cfg,curl-code,curl-body} "$T/pwned" "$T/snaps"/* "$T/notify.env"
   cat > "$STUB/list" <<'EOF'
 Name              Version  Rev   Tracking       Publisher   Notes
 core22            2024     2045  latest/stable  canonical✓  base
@@ -242,6 +244,29 @@ rm -f "$STUB/curl-code" "$STUB/curl-args"; "$C" auto >/dev/null             # б
 [ "$(find "$T/state/tg-queue" -type f | wc -l)" = 0 ] && grep -q 'disable_notification=false' "$STUB/curl-args" && ok "отправлено громко" || bad "громкость: $(grep disable_notification "$STUB/curl-args")"
 reset; mkdir -p "$T/state/tg-queue"; chmod 700 "$T/state/tg-queue"; printf x > "$T/state/tg-queue/1000-1-0"; "$C" auto >/dev/null
 grep -q 'Telegram не настроен' "$T/log" && [ -f "$T/state/tg-queue/1000-1-0" ] && ok "нет файла бота — очередь ждёт, строка в журнале" || bad "без файла бота"
+
+echo "28b) 400 про чат/тему (опечатка в TG_CHAT_ID) — бот сломан: в очередь, 1 попытка; 400 про текст — пропуск (1.3.1)"
+reset; tg_env; printf 400 > "$STUB/curl-code"
+printf '{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}' > "$STUB/curl-body"; "$C" run >/dev/null
+q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
+[ "$q" = 1 ] && [ "$(grep -c '^----$' "$STUB/curl-args")" = 1 ] && grep -q 'не принимает бота (HTTP 400 Bad Request: chat not found' "$T/log" && ok "chat not found — в очередь" || bad "chat not found: в очереди $q, $(tail -n 2 "$T/log")"
+rm -f "$STUB/curl-args"; touch "$T/state/last-ok"; "$C" auto >/dev/null   # всё ещё chat not found
+[ "$(find "$T/state/tg-queue" -type f | wc -l)" = 1 ] && grep -q 'очередь: Telegram не принимает бота' "$T/log" && ok "chat not found при разборе — очередь цела" || bad "очередь стёрта"
+for d in 'Bad Request: message thread not found' 'Bad Request: group chat was upgraded to a supergroup chat' 'Bad Request: not enough rights to send text messages to the chat'; do
+  reset; tg_env; printf 400 > "$STUB/curl-code"; printf '{"ok":false,"error_code":400,"description":"%s"}' "$d" > "$STUB/curl-body"; "$C" run >/dev/null
+  [ "$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)" = 1 ] && ok "в очередь: $d" || bad "не в очереди: $d"
+done
+reset; tg_env; printf 400 > "$STUB/curl-code"
+printf '{"ok":false,"error_code":400,"description":"Bad Request: can'"'"'t parse entities: unexpected end tag"}' > "$STUB/curl-body"; "$C" run >/dev/null
+[ "$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)" = 0 ] && grep -q 'отверг сообщение (HTTP 400 Bad Request: can' "$T/log" && ok "400 про текст — пропущено" || bad "400 про текст: $(tail -n 2 "$T/log")"
+# пояснение в журнал — без разметки и подстановок, похожее на токен замазано
+reset; tg_env; printf 404 > "$STUB/curl-code"
+# shellcheck disable=SC2016  # «$(» тут — текст ответа, подстановки быть не должно
+printf '{"ok":false,"description":"Not Found: /bot123456:AAEabcdefghijklmnopqrstuvwxyz/x $(touch PWN) <b>"}' > "$STUB/curl-body"; "$C" run >/dev/null
+grep -q '<токен>' "$T/log" && ! grep -q 'AAEabcdefghij' "$T/log" && ok "токен в пояснении замазан" || bad "токен: $(grep -c AAEabc "$T/log")"
+# shellcheck disable=SC2016  # «$(» тут — текст ответа, подстановки быть не должно
+! grep -q '<b>\|\$(' "$T/log" && [ ! -e PWN ] && ok "разметка и \$( из ответа в журнал не попали" || bad "мусор в журнале"
+grep -qxF -- '\n%{http_code}' "$STUB/curl-args" && ok "curl: тело + код через -w" || bad "формат -w"
 
 echo "29) очередь: не больше 20, чужие файлы не трогаются; без связи — стоп на первом"
 reset; tg_env; mkdir -p "$T/state/tg-queue"; chmod 700 "$T/state/tg-queue"

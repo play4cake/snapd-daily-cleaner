@@ -86,7 +86,9 @@ same failure, not every 6 hours). "Nothing to remove" and "snapd busy" send noth
 timer run (every 6 hours, even when no cleanup is due) marked "⏳ delayed". Without a connection the queue gets one
 try and stops; queued messages go out 1 second apart. A message Telegram rejects as such (400, 413) is not queued.
 On 401, 403 or 404 (a revoked or mistyped token, the bot removed from the chat) the message stays queued until the
-bot is fixed. `sudo snapd-daily-cleaner status` shows the queue (the folder is root-only).
+bot is fixed. The same goes for a 400 whose Bot API description says the chat or topic is wrong or the bot lacks
+rights ("chat not found", "message thread not found", "upgraded to a supergroup", "not enough rights"): that is a bot
+setting, not the message. The description goes to the log with only safe characters and anything token-like masked. `sudo snapd-daily-cleaner status` shows the queue (the folder is root-only).
 The messages are in Russian:
 
 ```
@@ -106,7 +108,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer`: `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh`: install, remove, status | runs from `/root/snapd-daily-cleaner` |
 | `deploy.sh`: copies the files to machines over ssh and runs `install.sh` there | — |
-| `tests/run-tests.sh`: 77 checks on fake `snap` and `curl` | — |
+| `tests/run-tests.sh`: 86 checks on fake `snap` and `curl` | — |
 
 <a id="en-install"></a>
 ## 🚀 Install
@@ -155,7 +157,8 @@ loud forms, no second alert for the same failure, the token off the curl command
 world-writable, owned by someone else, contains `$(…)` or a bad token; HTML in the machine name; the lock; a log
 that is a symbolic link; the Telegram queue (no connection → queued with mode 700 and no token in the file, sent
 marked "delayed" on the next run, 400 not queued, 429 queued, 401 keeps a loud message queued and sends it loud once
-fixed, no bot file → the queue waits, at most 20 with the oldest dropped, foreign files, `.tmp` and symlinks left
+fixed, 400 "chat not found", "thread not found", "upgraded to a supergroup" and "not enough rights" queued, a token in the
+description masked, no markup or `$(` from the reply in the log, no bot file → the queue waits, at most 20 with the oldest dropped, foreign files, `.tmp` and symlinks left
 alone, one try without a connection, shown by `status`); `bash -n` and `systemd-analyze verify`.
 
 <a id="en-undo"></a>
@@ -238,7 +241,10 @@ HOST_LABEL=<имя машины в подписи>
 `/var/lib/snapd-daily-cleaner/tg-queue/` (права 700, до 20 шт., старые выпадают) и уходит при следующем запуске
 таймера (каждые 6 ч, даже если чистка ещё не нужна) с пометкой «⏳ задержано». Без связи очередь — одна попытка и стоп.
 Между задержанными пауза 1 с. Сообщение, которое Telegram отверг (400, 413), в очередь не ставится; при 401, 403,
-404 (токен отозван или с опечаткой, бот убран из чата) оно ждёт в очереди, пока бота не починят.
+404 (токен отозван или с опечаткой, бот убран из чата) оно ждёт в очереди, пока бота не починят. Так же ждёт 400,
+если пояснение Bot API говорит о неверном чате или теме либо о правах бота («chat not found», «message thread not
+found», «upgraded to a supergroup», «not enough rights»): это настройка бота, а не сообщение. Пояснение пишется в
+журнал — только безопасные символы, похожее на токен замазано.
 `sudo snapd-daily-cleaner status` показывает очередь (папка доступна только root).
 
 ```
@@ -258,7 +264,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer` — `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh` — установка, удаление, статус | запускается из `/root/snapd-daily-cleaner` |
 | `deploy.sh` — копирует файлы на машины по ssh и запускает там `install.sh` | — |
-| `tests/run-tests.sh` — 77 проверок на заглушках `snap` и `curl` | — |
+| `tests/run-tests.sh` — 86 проверок на заглушках `snap` и `curl` | — |
 
 <a id="ru-install"></a>
 ## 🚀 Установка
@@ -306,7 +312,8 @@ sudo SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
 тот же сбой, токен не в командной строке curl; файл бота, доступный на запись всем, чужой, с `$(…)` или с кривым
 токеном; HTML в имени машины; блокировка; журнал-ссылка; очередь Telegram (нет связи → в очередь с правами 700 и без
 токена в файле, следующий запуск отправляет с пометкой «задержано», 400 — не в очередь, 429 — в очередь, 401 —
-громкое ждёт и уходит громким после починки, нет файла бота — очередь ждёт, не больше 20 со старыми выпавшими, чужие
+громкое ждёт и уходит громким после починки, 400 «chat not found», «thread not found», «upgraded to a supergroup»
+и «not enough rights» — в очередь, токен в пояснении замазан, разметка и `$(` из ответа в журнал не попадают, нет файла бота — очередь ждёт, не больше 20 со старыми выпавшими, чужие
 файлы, `.tmp` и ссылки не трогаются, без связи — одна попытка, `status`); `bash -n` и `systemd-analyze verify`.
 
 <a id="ru-undo"></a>
