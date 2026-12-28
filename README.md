@@ -3,12 +3,14 @@
 <p align="center"><a href="#english">🇬🇧 English</a> · <a href="#russian">🇷🇺 Русский</a></p>
 
 <p align="center">
-  <a href="https://github.com/play4cake/snapd-daily-cleaner/actions/workflows/ci.yml"><img src="https://github.com/play4cake/snapd-daily-cleaner/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/snapd-old%20revisions-E95420?logo=snapcraft&logoColor=white" alt="snapd">
-  <img src="https://img.shields.io/badge/systemd-timer-30D475?logo=linux&logoColor=white" alt="systemd timer">
-  <img src="https://img.shields.io/badge/bash-5+-4EAA25?logo=gnubash&logoColor=white" alt="bash 5+">
-  <img src="https://img.shields.io/badge/Telegram-short%20report-26A5E4?logo=telegram&logoColor=white" alt="Telegram">
-  <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT">
+  <a href="https://github.com/play4cake/snapd-daily-cleaner/releases/latest"><img src="https://img.shields.io/github/v/release/play4cake/snapd-daily-cleaner?style=for-the-badge&amp;color=ff9a5a&amp;labelColor=231b4a&amp;logo=github&amp;logoColor=white" alt="Latest release" height="28"></a>
+  <a href="https://github.com/play4cake/snapd-daily-cleaner/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/play4cake/snapd-daily-cleaner/ci.yml?branch=main&amp;style=for-the-badge&amp;label=CI&amp;labelColor=231b4a&amp;logo=githubactions&amp;logoColor=white" alt="CI" height="28"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/play4cake/snapd-daily-cleaner?style=for-the-badge&amp;color=7cc4ff&amp;labelColor=231b4a" alt="MIT license" height="28"></a>
+  <img src="docs/badges/ubuntu-snap.svg" alt="Ubuntu · snap" height="28">
+  <img src="docs/badges/systemd-timer.svg" alt="systemd timer: every 6 h" height="28">
+  <img src="docs/badges/bash.svg" alt="bash 5+" height="28">
+  <img src="docs/badges/telegram.svg" alt="Telegram alerts" height="28">
+  <img src="docs/badges/tests.svg" alt="tests: 125 checks" height="28">
 </p>
 
 <a id="contents"></a>
@@ -37,6 +39,8 @@ A root systemd service that removes old (`disabled`) snap revisions every 3 days
 100–300 MB per app, gigabytes on a desktop with Firefox, Telegram, Discord and a dozen more snaps.
 Works on Ubuntu and any Linux with systemd and snapd (on MX Linux only when it boots with systemd: snapd needs it).
 
+<p align="center"><img src="docs/terminal-run.svg" alt="Terminal: snapd-daily-cleaner check lists 5 old revisions, run removes them and sends the Telegram report" width="100%"><br><sub>check, then run (animated; output is in Russian, like the real one)</sub></p>
+
 <a id="en-why"></a>
 ## 🧠 Why
 
@@ -44,8 +48,12 @@ After an update snapd keeps the previous revision so you can roll back (`snap re
 `refresh.retain`: 2 by default (the current one and one old one), and it can't go below 2. So every update leaves an
 old `.snap` image in `/var/lib/snapd/snaps`.
 
+<p align="center"><img src="docs/disk-before-after.png" alt="/var/lib/snapd/snaps before and after one cleanup: 2.8 GB of revisions become 1.5 GB, the disabled revision of each snap is removed, the current one stays" width="100%"><br><sub>Illustration with example data</sub></p>
+
 <a id="en-how"></a>
 ## ⚙️ How it works
+
+<p align="center"><img src="docs/how-it-works.png" alt="How it works: timer every 6 hours, delayed messages sent first, 72-hour check, snapd busy check, snap list, snap remove one revision at a time, log and stamp, report through the optional gateway or straight to Telegram, tg-queue when there is no connection" width="100%"></p>
 
 - **Timer** `snapd-daily-cleaner.timer`: 15 minutes after boot and then every 6 hours (plus up to 5 random minutes).
   The service cleans only if 72 hours have passed since the last **good** run (minus 10 minutes for timer jitter).
@@ -112,6 +120,10 @@ cleanup or retry is due:
 snapd-daily-cleaner 1.6.0 · my-pc          (footer in small italics)
 ```
 
+<p align="center"><img src="docs/messages-cleanup.png" alt="Example Telegram messages: a regular cleanup of 5 revisions, and a delayed report of 9 revisions with the line «…and 3 more»" width="600"><br><sub>A regular cleanup and a delayed one (messages are in Russian)</sub></p>
+
+<p align="center"><img src="docs/messages-problems.png" alt="Example Telegram messages: a loud one when a revision failed to go, with the reason from snap, and a silent one with a revision put off while snapd was updating" width="600"><br><sub>A failed revision (with sound, once) and a deferred one</sub></p>
+
 <a id="en-files"></a>
 ## 📁 Files
 
@@ -123,6 +135,7 @@ snapd-daily-cleaner 1.6.0 · my-pc          (footer in small italics)
 | `install.sh`: install, remove, status | runs from `/root/snapd-daily-cleaner` |
 | `deploy.sh`: copies the files to machines over ssh and runs `install.sh` there | — |
 | `tests/run-tests.sh`: 125 checks on fake `snap` and `curl` | — |
+| `docs/`: README pictures (SVG sources and PNG); `tools/render-images.sh` renders the PNG with headless Chrome | — |
 
 <a id="en-install"></a>
 ## 🚀 Install
@@ -152,6 +165,8 @@ sudo snapd-daily-cleaner status    # timer, last run, end of the log
 sudo ./install.sh log              # last 60 lines of the log
 sudo ./install.sh uninstall        # stop and remove (the log and the last-run time stay)
 ```
+
+<p align="center"><img src="docs/terminal-status.png" alt="Terminal: systemctl list-timers, snapd-daily-cleaner status with the end of the log, and a quiet timer run in the systemd journal" width="100%"><br><sub>Timer, status and a quiet run (output is in Russian)</sub></p>
 
 <a id="en-tests"></a>
 ## ✅ Tests
@@ -207,6 +222,8 @@ back, but `snap revert` still works with the old revision snapd keeps after the 
 Работает на Ubuntu и любом Linux с systemd и snapd (MX Linux — только при загрузке с systemd: без него snapd не
 работает).
 
+<p align="center"><img src="docs/terminal-run.svg" alt="Терминал: snapd-daily-cleaner check показывает 5 старых ревизий, run удаляет их и шлёт отчёт в Telegram" width="100%"><br><sub>Сначала check, потом run (анимация)</sub></p>
+
 <a id="ru-why"></a>
 ## 🧠 Зачем
 
@@ -214,8 +231,12 @@ snapd после обновления оставляет предыдущую р
 `refresh.retain`: по умолчанию 2 (текущая и одна старая), меньше 2 настройкой не сделать. Поэтому после каждого
 обновления остаётся старый образ `.snap` в `/var/lib/snapd/snaps`.
 
+<p align="center"><img src="docs/disk-before-after.png" alt="/var/lib/snapd/snaps до и после одной чистки: 2,8 ГБ ревизий становятся 1,5 ГБ, отключённая ревизия каждого snap удалена, текущая осталась" width="100%"><br><sub>Иллюстрация с примерными данными (подписи на английском)</sub></p>
+
 <a id="ru-how"></a>
 ## ⚙️ Как работает
+
+<p align="center"><img src="docs/how-it-works.png" alt="Как работает: таймер каждые 6 ч, сначала задержанные сообщения, проверка 72 ч, проверка «snapd занят», snap list, snap remove по одной ревизии, журнал и отметка, отчёт через шлюз (если есть) или напрямую в Telegram, очередь tg-queue без связи" width="100%"><br><sub>Схема (подписи на английском)</sub></p>
 
 - **Таймер** `snapd-daily-cleaner.timer`: через 15 минут после включения и дальше каждые 6 часов (+ до 5 минут
   случайно). Чистит служба, только если с прошлой **удачной** чистки прошло 72 ч (минус 10 минут на разброс
@@ -282,6 +303,10 @@ found», «upgraded to a supergroup», «not enough rights»): это настр
 snapd-daily-cleaner 1.6.0 · my-pc          (подпись мелким курсивом)
 ```
 
+<p align="center"><img src="docs/messages-cleanup.png" alt="Примеры сообщений в Telegram: обычная чистка 5 ревизий и задержанный отчёт о 9 ревизиях со строкой «…и ещё 3»" width="600"><br><sub>Обычная чистка и задержанное сообщение</sub></p>
+
+<p align="center"><img src="docs/messages-problems.png" alt="Примеры сообщений в Telegram: громкое — ревизия не удалилась, с причиной от snap; тихое — ревизия отложена, пока snapd её обновлял" width="600"><br><sub>Ревизия не удалилась (со звуком, один раз) и ревизия отложена</sub></p>
+
 <a id="ru-files"></a>
 ## 📁 Файлы
 
@@ -293,6 +318,7 @@ snapd-daily-cleaner 1.6.0 · my-pc          (подпись мелким кур�
 | `install.sh` — установка, удаление, статус | запускается из `/root/snapd-daily-cleaner` |
 | `deploy.sh` — копирует файлы на машины по ssh и запускает там `install.sh` | — |
 | `tests/run-tests.sh` — 125 проверок на заглушках `snap` и `curl` | — |
+| `docs/` — картинки README (исходники SVG и PNG); `tools/render-images.sh` рисует PNG через headless Chrome | — |
 
 <a id="ru-install"></a>
 ## 🚀 Установка
@@ -322,6 +348,8 @@ sudo snapd-daily-cleaner status    # таймер, последняя чистк
 sudo ./install.sh log              # последние 60 строк журнала
 sudo ./install.sh uninstall        # выключить и удалить (журнал и отметка остаются)
 ```
+
+<p align="center"><img src="docs/terminal-status.png" alt="Терминал: systemctl list-timers, snapd-daily-cleaner status с концом журнала и тихий запуск таймера в журнале systemd" width="100%"><br><sub>Таймер, status и тихий запуск</sub></p>
 
 <a id="ru-tests"></a>
 ## ✅ Тесты

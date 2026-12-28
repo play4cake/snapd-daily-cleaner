@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="810" viewBox="0 0 760 810">
+  <!-- Example messages as Telegram shows them (text in Russian, like the real messages; format of version 1.6.0).
+       Top: a regular cleanup on a desktop. Bottom: a laptop without a connection, the message waited in tg-queue
+       and went out on the next timer run with the "delayed" line. Bot, hosts and numbers are examples. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#120f26"/><stop offset="0.6" stop-color="#17123a"/><stop offset="1" stop-color="#1f1848"/>
+    </linearGradient>
+    <linearGradient id="ava" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9a5a"/><stop offset="1" stop-color="#e2557a"/>
+    </linearGradient>
+    <linearGradient id="bub" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2157"/><stop offset="1" stop-color="#231b4a"/>
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="14" r="1.1" fill="#b9a8ff"/>
+    </pattern>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#05030f" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="760" height="810" rx="16" fill="url(#bg)"/>
+  <rect width="760" height="810" rx="16" fill="url(#dots)" opacity="0.10"/>
+
+  <!-- chat header -->
+  <path d="M0 16 A16 16 0 0 1 16 0 H744 A16 16 0 0 1 760 16 V64 H0 Z" fill="#1b1640"/>
+  <rect y="64" width="760" height="1" fill="#3a2f72"/>
+  <circle cx="40" cy="32" r="21" fill="url(#ava)"/>
+  <text x="40" y="39" text-anchor="middle" font-family="Noto Color Emoji, sans-serif" font-size="19">🧹</text>
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif">
+    <text x="74" y="29" font-size="16" font-weight="bold" fill="#ffffff">Snap Cleaner</text>
+    <text x="74" y="49" font-size="13" fill="#a99be0">bot</text>
+    <text x="736" y="39" text-anchor="end" font-size="13" fill="#8f82c8">example</text>
+  </g>
+
+  <!-- message 1: regular cleanup -->
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif">
+    <rect x="24" y="78" width="218" height="22" rx="11" fill="#173a2c" stroke="#5ee38a" stroke-opacity="0.55"/>
+    <text x="36" y="93.5" font-size="12" fill="#bff5d2"><tspan font-family="Noto Color Emoji, sans-serif">🔕</tspan> silent · regular cleanup</text>
+  </g>
+  <g filter="url(#sh)">
+    <rect x="24" y="108" width="640" height="272" rx="16" fill="url(#bub)"/>
+    <rect x="24" y="364" width="16" height="16" fill="#231b4a"/>
+    <path d="M24 366 Q24 380 10 380 H30 Z" fill="#231b4a"/>
+  </g>
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15" fill="#f1eeff" xml:space="preserve">
+    <text x="42" y="138" fill="#ffffff"><tspan font-family="Noto Color Emoji, sans-serif">🧹</tspan> snap · освобождено 1,4 ГБ</text>
+    <text x="42" y="162"><tspan font-family="Noto Color Emoji, sans-serif">💾</tspan> /  38,6 → 40,0 ГБ свободно · занято 71 %</text>
+    <text x="42" y="186"><tspan font-family="Noto Color Emoji, sans-serif">🗑</tspan> из /var/lib/snapd/snaps/:</text>
+    <text x="42" y="210"> • code_178.snap — 330 МБ (ревизия 178)</text>
+    <text x="42" y="234"> • discord_224.snap — 116 МБ (ревизия 224)</text>
+    <text x="42" y="258"> • firefox_5361.snap — 284 МБ (ревизия 5361)</text>
+    <text x="42" y="282"> • gnome-42-2204_176.snap — 512 МБ (ревизия 176)</text>
+    <text x="42" y="306"> • telegram-desktop_6512.snap — 172 МБ (ревизия 6512)</text>
+    <text x="42" y="330"><tspan font-family="Noto Color Emoji, sans-serif">⏭</tspan> следующая чистка — не раньше чем через 72 ч (31.12 04:55)</text>
+    <text x="42" y="364" font-size="14" font-style="italic" fill="#a99be0">snapd-daily-cleaner 1.6.0 · desktop</text>
+    <text x="650" y="372" text-anchor="end" font-size="12" fill="#8f82c8">04:55</text>
+  </g>
+
+  <!-- message 2: delayed (no connection to Telegram at 10:20, sent on the next timer run) -->
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif">
+    <rect x="24" y="408" width="334" height="22" rx="11" fill="#152c45" stroke="#7cc4ff" stroke-opacity="0.6"/>
+    <text x="36" y="423.5" font-size="12" fill="#cfe8ff"><tspan font-family="Noto Color Emoji, sans-serif">⏳</tspan> delayed · 9 revisions · laptop was offline</text>
+  </g>
+  <g filter="url(#sh)">
+    <rect x="24" y="438" width="640" height="344" rx="16" fill="url(#bub)"/>
+    <rect x="24" y="766" width="16" height="16" fill="#231b4a"/>
+    <path d="M24 768 Q24 782 10 782 H30 Z" fill="#231b4a"/>
+  </g>
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15" fill="#f1eeff" xml:space="preserve">
+    <text x="42" y="468" fill="#ffffff"><tspan font-family="Noto Color Emoji, sans-serif">🧹</tspan> snap · освобождено 1,9 ГБ</text>
+    <text x="42" y="492"><tspan font-family="Noto Color Emoji, sans-serif">💾</tspan> /  12,4 → 14,3 ГБ свободно · занято 88 %</text>
+    <text x="42" y="516"><tspan font-family="Noto Color Emoji, sans-serif">🗑</tspan> из /var/lib/snapd/snaps/:</text>
+    <text x="42" y="540"> • code_177.snap — 330 МБ (ревизия 177)</text>
+    <text x="42" y="564"> • core22_1663.snap — 74 МБ (ревизия 1663)</text>
+    <text x="42" y="588"> • discord_223.snap — 116 МБ (ревизия 223)</text>
+    <text x="42" y="612"> • firefox_5273.snap — 283 МБ (ревизия 5273)</text>
+    <text x="42" y="636"> • gnome-42-2204_172.snap — 510 МБ (ревизия 172)</text>
+    <text x="42" y="660"> • gtk-common-themes_1535.snap — 92 МБ (ревизия 1535)</text>
+    <text x="42" y="684"> …и ещё 3 — 513 МБ</text>
+    <text x="42" y="708"><tspan font-family="Noto Color Emoji, sans-serif">⏭</tspan> следующая чистка — не раньше чем через 72 ч (31.12 10:20)</text>
+    <text x="42" y="742" font-size="14" font-style="italic" fill="#a99be0">snapd-daily-cleaner 1.6.0 · laptop</text>
+    <text x="42" y="766" font-size="14" font-style="italic" fill="#a99be0"><tspan font-family="Noto Color Emoji, sans-serif" font-style="normal">⏳</tspan> задержано: не было связи с Telegram (событие от 28.12 10:20)</text>
+    <text x="650" y="774" text-anchor="end" font-size="12" fill="#8f82c8">16:21</text>
+  </g>
+</svg>

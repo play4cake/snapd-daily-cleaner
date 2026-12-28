@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="610" viewBox="0 0 1120 610">
+  <!-- Static terminal: the timer, "status" (version, last good cleanup, end of the log) and the quiet timer run in the
+       systemd journal. Output as the script prints it (version 1.6.0); snaps, sizes, dates and the host are examples. -->
+  <defs>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2157"/><stop offset="1" stop-color="#1b1640"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4aa8ff"/><stop offset="0.5" stop-color="#9a5be0"/><stop offset="1" stop-color="#ff9a5a"/>
+    </linearGradient>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="1" fill="#ffffff"/>
+    </pattern>
+    <clipPath id="win"><rect width="1120" height="610" rx="14"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#win)">
+    <rect width="1120" height="610" fill="#0e0b1f"/>
+    <rect width="1120" height="40" fill="url(#bar)"/>
+    <rect y="40" width="1120" height="1" fill="#3a2f72"/>
+    <!-- soft highlight of the three blocks -->
+    <rect x="12" y="52" width="1096" height="97" rx="8" fill="#4aa8ff" opacity="0.05"/>
+    <rect x="12" y="152" width="1096" height="321" rx="8" fill="#9a5be0" opacity="0.06"/>
+    <rect x="12" y="476" width="1096" height="114" rx="8" fill="#ff9a5a" opacity="0.05"/>
+    <rect y="41" width="1120" height="569" fill="url(#scan)" opacity="0.035"/>
+  </g>
+  <rect x="1" y="1" width="1118" height="608" rx="13" fill="none" stroke="url(#edge)" stroke-opacity="0.55" stroke-width="2"/>
+  <circle cx="22" cy="20" r="6.5" fill="#ff5f57"/>
+  <circle cx="42" cy="20" r="6.5" fill="#febc2e"/>
+  <circle cx="62" cy="20" r="6.5" fill="#28c840"/>
+  <text x="560" y="25" text-anchor="middle" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#a99be0">user@desktop: ~</text>
+
+  <g font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#f1eeff" xml:space="preserve">
+    <text x="24" y="68"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">systemctl list-timers snapd-daily-cleaner.timer</tspan></text>
+    <text x="24" y="87" fill="#8f82c8" font-weight="bold">NEXT                        LEFT       LAST                        PASSED      UNIT                      ACTIVATES</text>
+    <text x="24" y="106"><tspan fill="#7cc4ff">Mon 2026-12-28 11:01:37 UTC</tspan> <tspan fill="#ffe08a">5h 58min</tspan>   Mon 2026-12-28 05:01:12 UTC 1min ago    <tspan fill="#ffffff">snapd-daily-cleaner.timer</tspan> snapd-daily-cleaner.service</text>
+    <text x="24" y="144" fill="#a99be0">1 timers listed.</text>
+    <text x="24" y="163"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">sudo snapd-daily-cleaner status</tspan></text>
+    <text x="24" y="182" fill="#b9a8ff">snapd-daily-cleaner 1.6.0</text>
+    <text x="24" y="201">служба: <tspan fill="#5ee38a">success</tspan>, таймер: <tspan fill="#5ee38a">enabled / active</tspan></text>
+    <text x="24" y="220">последняя удачная чистка: <tspan fill="#ffe08a">2026-12-28 04:55:31</tspan>, следующая — не раньше <tspan fill="#ffe08a">31.12 04:45</tspan> (раз в 72 ч)</text>
+    <text x="24" y="239" fill="#8f82c8">--- конец /var/log/snapd-daily-cleaner.log</text>
+    <text x="24" y="258"><tspan fill="#5ee38a">удалена:</tspan> core22 ревизия 1564 (<tspan fill="#ffb84d">74 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/core22_1564.snap</tspan>)</text>
+    <text x="24" y="277"><tspan font-weight="bold">итог:</tspan> удалено 2, освобождено ~190 МБ; следующая чистка — не раньше чем через 72 ч (28.12 03:40)</text>
+    <text x="24" y="296" fill="#4fc3f7">Telegram: отправлено</text>
+    <text x="24" y="315" fill="#b9a8ff">snapd-daily-cleaner 1.6.0: run — чистка сейчас, не глядя на срок (2026-12-28 04:55:02)</text>
+    <text x="24" y="334" fill="#8f82c8">=== 2026-12-28 04:55:02 чистка старых ревизий snap</text>
+    <text x="24" y="353"><tspan fill="#5ee38a">удалена:</tspan> code ревизия 178 (<tspan fill="#ffb84d">330 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/code_178.snap</tspan>)</text>
+    <text x="24" y="372"><tspan fill="#5ee38a">удалена:</tspan> discord ревизия 224 (<tspan fill="#ffb84d">116 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/discord_224.snap</tspan>)</text>
+    <text x="24" y="391"><tspan fill="#5ee38a">удалена:</tspan> firefox ревизия 5361 (<tspan fill="#ffb84d">284 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/firefox_5361.snap</tspan>)</text>
+    <text x="24" y="410"><tspan fill="#5ee38a">удалена:</tspan> gnome-42-2204 ревизия 176 (<tspan fill="#ffb84d">512 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/gnome-42-2204_176.snap</tspan>)</text>
+    <text x="24" y="429"><tspan fill="#5ee38a">удалена:</tspan> telegram-desktop ревизия 6512 (<tspan fill="#ffb84d">172 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/telegram-desktop_6512.snap</tspan>)</text>
+    <text x="24" y="448" fill="#ffffff"><tspan font-weight="bold">итог:</tspan> удалено 5, освобождено ~1414 МБ; следующая чистка — не раньше чем через 72 ч (31.12 04:55)</text>
+    <text x="24" y="467" fill="#4fc3f7">Telegram: отправлено</text>
+    <text x="24" y="486"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">journalctl -u snapd-daily-cleaner -n 3 -o cat</tspan></text>
+    <text x="24" y="505" fill="#b9a8ff">snapd-daily-cleaner 1.6.0: auto — по таймеру, чистка раз в 72 ч (2026-12-28 05:01:12) — срок не подошёл:</text>
+    <text x="24" y="524" fill="#b9a8ff">последняя чистка 28.12 04:55, следующая не раньше 31.12 04:45</text>
+    <text x="24" y="543" fill="#a99be0">snapd-daily-cleaner.service: Deactivated successfully.</text>
+    <text x="24" y="562" fill="#a99be0">Finished snapd-daily-cleaner.service - Чистка старых (отключённых) ревизий snap раз в 3 дня.</text>
+    <text x="24" y="581"><tspan fill="#5ee38a" font-weight="bold">$</tspan></text>
+  </g>
+  <rect x="41" y="567" width="7.8" height="17" fill="#c9b8ff"/>
+
+  <!-- side labels -->
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="11" font-weight="bold" letter-spacing="1" text-anchor="end">
+    <text x="1096" y="68" fill="#7cc4ff">TIMER · EVERY 6 H</text>
+    <text x="1096" y="163" fill="#c9b8ff">STATUS · END OF THE LOG</text>
+    <text x="1096" y="486" fill="#ffb84d">QUIET RUN · CLEANUP NOT DUE</text>
+  </g>
+</svg>

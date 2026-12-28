@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="700" viewBox="0 0 1260 700">
+  <!-- How snapd-daily-cleaner works (version 1.6.0): timer → checks → snap remove → log → report through the optional
+       alert gateway or straight to the Telegram Bot API; without a connection the message waits in tg-queue. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#120f26"/><stop offset="0.6" stop-color="#1a1538"/><stop offset="1" stop-color="#231c4c"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#231b4a"/><stop offset="1" stop-color="#1a1539"/>
+    </linearGradient>
+    <linearGradient id="hot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9a5a"/><stop offset="1" stop-color="#e2557a"/>
+    </linearGradient>
+    <pattern id="dots" width="40" height="40" patternUnits="userSpaceOnUse">
+      <circle cx="20" cy="20" r="1.2" fill="#b9a8ff"/>
+    </pattern>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#05030f" flood-opacity="0.5"/>
+    </filter>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#ff9a5a" flood-opacity="0.45"/>
+    </filter>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#9d8fe6"/>
+    </marker>
+    <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#5ee38a"/>
+    </marker>
+    <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#ffb84d"/>
+    </marker>
+  </defs>
+
+  <rect width="1260" height="700" rx="16" fill="url(#bg)"/>
+  <rect width="1260" height="700" rx="16" fill="url(#dots)" opacity="0.12"/>
+
+  <!-- lanes -->
+  <g fill="#ffffff" fill-opacity="0.025" stroke="#b9a8ff" stroke-opacity="0.10">
+    <rect x="16" y="14" width="318" height="634" rx="18"/>
+    <rect x="356" y="14" width="590" height="634" rx="18"/>
+    <rect x="954" y="14" width="294" height="634" rx="18"/>
+  </g>
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" font-weight="bold" letter-spacing="1.5">
+    <text x="28" y="40" fill="#7cc4ff">1 · WHEN</text>
+    <text x="372" y="40" fill="#ffb27a">2 · CLEANUP</text>
+    <text x="966" y="40" fill="#6fd0ff">3 · REPORT</text>
+    <text x="934" y="40" text-anchor="end" font-size="11" font-weight="normal" letter-spacing="0" fill="#8f82c8">Nice 19 · idle CPU and I/O · one run at a time</text>
+  </g>
+
+  <!-- arrows (under the cards) -->
+  <g fill="none" stroke-width="2">
+    <g stroke="#9d8fe6" marker-end="url(#ah)">
+      <path d="M174 140 V173"/><path d="M174 260 V293"/><path d="M174 380 V413"/><path d="M174 512 V557"/>
+      <path d="M542 140 V173"/><path d="M542 260 V301"/><path d="M542 444 V467"/>
+      <path d="M1101 140 V173"/><path d="M1101 260 V293"/>
+    </g>
+    <path d="M324 464 H346 V98 H369" stroke="#5ee38a" marker-end="url(#ahg)"/>
+    <path d="M712 98 H741" stroke="#ffb84d" marker-end="url(#aha)"/>
+    <path d="M712 218 H741" stroke="#9d8fe6" marker-end="url(#ah)"/>
+    <path d="M712 512 H950 V98 H963" stroke="#5ee38a" marker-end="url(#ahg)"/>
+    <path d="M1101 380 V413" stroke="#ffb84d" marker-end="url(#aha)"/>
+    <!-- delivered: gateway accepted or Bot API 200 -->
+    <path d="M1236 218 H1250 V599 H1239" stroke="#5ee38a" marker-end="url(#ahg)"/>
+    <path d="M1236 338 H1250" stroke="#5ee38a"/>
+    <!-- queue: sent on the next timer run -->
+    <path d="M990 520 V676 H8 V338 H21" stroke="#ffb84d" stroke-dasharray="7 5" marker-end="url(#aha)"/>
+  </g>
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="11.5" font-weight="bold">
+    <text x="184" y="540" fill="#c9b8ff">no</text>
+    <text x="362" y="300" fill="#5ee38a" transform="rotate(-90 362 300)" text-anchor="middle">yes</text>
+    <text x="715" y="90" fill="#ffb84d">yes</text>
+    <text x="552" y="162" fill="#c9b8ff">no</text>
+    <text x="713" y="210" fill="#c9b8ff">none</text>
+    <text x="552" y="286" fill="#c9b8ff">found</text>
+    <text x="726" y="504" fill="#5ee38a">removed something or failed</text>
+    <text x="1111" y="282" fill="#c9b8ff">missing or failed</text>
+    <text x="1111" y="402" fill="#ffb84d">no connection</text>
+    <text x="500" y="668" text-anchor="middle" fill="#ffb84d">↻ next timer run (within 6 h): delayed messages go out first, marked “delayed”</text>
+  </g>
+
+  <!-- column 1: when -->
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif">
+    <g transform="translate(24,56)">
+      <rect width="300" height="84" rx="14" fill="url(#card)" stroke="#4aa8ff" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">⏰</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Timer</text>
+      <text x="52" y="50" font-size="12.5" fill="#b9addf">15 min after boot, then every 6 h</text>
+      <text x="52" y="70" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="12" fill="#7cc4ff">snapd-daily-cleaner.timer</text>
+    </g>
+    <g transform="translate(24,176)">
+      <rect width="300" height="84" rx="14" fill="url(#card)" stroke="#4aa8ff" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">⚙️</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Service · auto mode</text>
+      <text x="52" y="50" font-size="12.5" fill="#b9addf">root · Type=oneshot · sandboxed</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf">lock: one run at a time (flock)</text>
+    </g>
+    <g transform="translate(24,296)">
+      <rect width="300" height="84" rx="14" fill="url(#card)" stroke="#26A5E4" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">📨</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Send delayed messages</text>
+      <text x="52" y="50" font-size="12.5" fill="#b9addf">left in tg-queue by earlier runs</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf">every run, even with nothing due</text>
+    </g>
+    <g transform="translate(24,416)">
+      <rect width="300" height="96" rx="14" fill="url(#card)" stroke="#ffb84d" stroke-width="2" stroke-dasharray="9 5" filter="url(#sh)"/>
+      <text x="16" y="42" font-family="Noto Color Emoji, sans-serif" font-size="22">⏳</text>
+      <text x="52" y="30" font-size="16" font-weight="bold" fill="#ffffff">72 h passed?</text>
+      <text x="52" y="54" font-size="12.5" fill="#b9addf">since the last good cleanup</text>
+      <text x="52" y="76" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="12" fill="#ffe08a">last-ok · minus 10 min jitter</text>
+    </g>
+    <g transform="translate(24,560)">
+      <rect width="300" height="64" rx="32" fill="#1d1838" stroke="#8f82c8" stroke-width="1.5" filter="url(#sh)"/>
+      <text x="20" y="40" font-family="Noto Color Emoji, sans-serif" font-size="20">😴</text>
+      <text x="56" y="28" font-size="14" font-weight="bold" fill="#e6e0ff">Not yet: quiet exit</text>
+      <text x="56" y="48" font-size="12.5" fill="#b9addf">one line in the systemd journal</text>
+    </g>
+  </g>
+
+  <!-- column 2: cleanup -->
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif">
+    <g transform="translate(372,56)">
+      <rect width="340" height="84" rx="14" fill="url(#card)" stroke="#ffb84d" stroke-width="2" stroke-dasharray="9 5" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">🔎</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Is snapd busy?</text>
+      <text x="52" y="50" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="12" fill="#ffe08a">snap changes: Do / Doing / Undo</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf">no answer from snapd = busy too</text>
+    </g>
+    <g transform="translate(744,68)">
+      <rect width="200" height="60" rx="30" fill="#3d2e12" stroke="#ffb84d" stroke-width="1.5" filter="url(#sh)"/>
+      <text x="16" y="37" font-family="Noto Color Emoji, sans-serif" font-size="18">⏸</text>
+      <text x="46" y="26" font-size="13" font-weight="bold" fill="#ffe2b0">put off, no error</text>
+      <text x="46" y="45" font-size="12" fill="#e8cf9e">retry on the next run</text>
+    </g>
+    <g transform="translate(372,176)">
+      <rect width="340" height="84" rx="14" fill="url(#card)" stroke="#b48cff" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">📋</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">List old revisions</text>
+      <text x="52" y="50" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="12" fill="#d9c8ff">snap list --all</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf">Notes: disabled or disabled,classic</text>
+    </g>
+    <g transform="translate(744,188)">
+      <rect width="200" height="60" rx="30" fill="#1d1838" stroke="#8f82c8" stroke-width="1.5" filter="url(#sh)"/>
+      <text x="16" y="37" font-family="Noto Color Emoji, sans-serif" font-size="18">✨</text>
+      <text x="46" y="26" font-size="13" font-weight="bold" fill="#e6e0ff">nothing to remove</text>
+      <text x="46" y="45" font-size="12" fill="#b9addf">quiet, no message</text>
+    </g>
+    <g transform="translate(372,304)">
+      <rect width="340" height="140" rx="14" fill="url(#card)" stroke="url(#hot)" stroke-width="2.5" filter="url(#glow)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">🗑</text>
+      <text x="52" y="30" font-size="16" font-weight="bold" fill="#ffffff">Remove one by one</text>
+      <text x="16" y="58" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="13" fill="#ffd9c2">snap remove &lt;name&gt; --revision=&lt;N&gt;</text>
+      <rect x="16" y="72" width="88" height="24" rx="12" fill="#173a2c" stroke="#5ee38a" stroke-opacity="0.7"/>
+      <text x="60" y="88.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#7dffb0">✓ removed</text>
+      <rect x="112" y="72" width="104" height="24" rx="12" fill="#3d2e12" stroke="#ffb84d" stroke-opacity="0.7"/>
+      <text x="164" y="88.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffe2b0"><tspan font-family="Noto Color Emoji, sans-serif" font-weight="normal">⏸</tspan> deferred</text>
+      <rect x="224" y="72" width="100" height="24" rx="12" fill="#45182a" stroke="#ff6b81" stroke-opacity="0.8"/>
+      <text x="274" y="88.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffd0d8"><tspan font-family="Noto Color Emoji, sans-serif" font-weight="normal">❌</tspan> failed</text>
+      <text x="16" y="116" font-size="12" fill="#b9addf">deferred: snapd change in progress (code 0)</text>
+      <text x="16" y="132" font-size="12" fill="#b9addf">failed: “!!!” in the log, exit 1, retry in 6 h</text>
+    </g>
+    <g transform="translate(372,470)">
+      <rect width="340" height="84" rx="14" fill="url(#card)" stroke="#b48cff" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">📝</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Log and stamp</text>
+      <text x="52" y="50" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="11.5" fill="#d9c8ff">/var/log/snapd-daily-cleaner.log</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf">last-ok only when nothing failed</text>
+    </g>
+    <g transform="translate(372,578)">
+      <rect width="340" height="46" rx="12" fill="#14301f" fill-opacity="0.8" stroke="#5ee38a" stroke-opacity="0.5"/>
+      <text x="16" y="29" font-family="Noto Color Emoji, sans-serif" font-size="16">🛡</text>
+      <text x="44" y="28" font-size="12.5" fill="#bff5d2">current revision and ~/snap/*/common stay</text>
+    </g>
+  </g>
+
+  <!-- column 3: report -->
+  <g font-family="DejaVu Sans, Noto Sans, sans-serif">
+    <g transform="translate(966,56)">
+      <rect width="270" height="84" rx="14" fill="url(#card)" stroke="#26A5E4" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">💬</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Short report</text>
+      <text x="52" y="50" font-size="12.5" fill="#b9addf">freed space · disk · files</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf"><tspan font-family="Noto Color Emoji, sans-serif">🔕</tspan> silent · <tspan font-family="Noto Color Emoji, sans-serif">🔔</tspan> new failure</text>
+    </g>
+    <g transform="translate(966,176)">
+      <rect width="270" height="84" rx="14" fill="url(#card)" stroke="#b48cff" stroke-width="2" stroke-dasharray="9 5" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">📡</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Alert gateway</text>
+      <text x="52" y="50" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="12" fill="#d9c8ff">tv-send (optional)</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf">queues, adds the footer</text>
+    </g>
+    <g transform="translate(966,296)">
+      <rect width="270" height="84" rx="14" fill="url(#card)" stroke="#26A5E4" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">✈️</text>
+      <text x="52" y="28" font-size="16" font-weight="bold" fill="#ffffff">Telegram Bot API</text>
+      <text x="52" y="50" font-size="12.5" fill="#b9addf">direct · 3 tries</text>
+      <text x="52" y="70" font-size="12.5" fill="#b9addf">token via stdin, not in ps</text>
+    </g>
+    <g transform="translate(966,416)">
+      <rect width="270" height="104" rx="14" fill="url(#card)" stroke="#ffb84d" stroke-width="2" filter="url(#sh)"/>
+      <text x="16" y="38" font-family="Noto Color Emoji, sans-serif" font-size="22">📥</text>
+      <text x="52" y="30" font-size="16" font-weight="bold" fill="#ffffff">tg-queue</text>
+      <text x="16" y="56" font-family="DejaVu Sans Mono, Noto Sans Mono, monospace" font-size="10" fill="#ffe08a">/var/lib/snapd-daily-cleaner/tg-queue/</text>
+      <text x="16" y="76" font-size="12" fill="#b9addf">mode 700 · up to 20 · oldest drop</text>
+      <text x="16" y="94" font-size="12" fill="#b9addf">401/403/404 also wait here</text>
+    </g>
+    <g transform="translate(1060,566)">
+      <rect width="176" height="66" rx="16" fill="#173a2c" stroke="#5ee38a" stroke-width="2" filter="url(#sh)"/>
+      <text x="14" y="42" font-family="Noto Color Emoji, sans-serif" font-size="22">📱</text>
+      <text x="48" y="30" font-size="14" font-weight="bold" fill="#e9fff1">Telegram chat</text>
+      <text x="48" y="50" font-size="12" fill="#bff5d2">silent or loud</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="490" viewBox="0 0 1000 490">
+  <!-- Animated terminal: "check" shows what will go, "run" removes it (output as the script prints it, version 1.6.0;
+       snaps, sizes and the host are examples). Pure CSS, 14 s loop: a cover slides down line by line, commands are
+       typed by a sliding mask, the cursor blinks. Default (no animation, prefers-reduced-motion) = the last frame:
+       tools/render-images.sh renders that frame to PNG. -->
+  <style>
+    .cover { transform: translate(0px, 378px); }
+    .t0 { transform: translate(253px, 0px); }
+    .t1 { transform: translate(236px, 0px); }
+    .ca, .cb { opacity: 0; }
+    .cc { opacity: 1; }
+    @media (prefers-reduced-motion: no-preference) {
+      .cover { animation: cover 14s step-end infinite; }
+      .t0 { animation: t0 14s linear infinite; }
+      .t1 { animation: t1 14s linear infinite; }
+      .ca { animation: ca 14s step-end infinite; }
+      .cb { animation: cb 14s step-end infinite; }
+      .cc { animation: cc 14s step-end infinite; }
+      .blink { animation: blink 1s step-end infinite; }
+    }
+    @keyframes cover {
+      0% { transform: translate(0px, 0px); }
+      15.71% { transform: translate(0px, 21px); }
+      17.14% { transform: translate(0px, 42px); }
+      18.21% { transform: translate(0px, 63px); }
+      19.29% { transform: translate(0px, 84px); }
+      20.36% { transform: translate(0px, 105px); }
+      21.43% { transform: translate(0px, 126px); }
+      22.86% { transform: translate(0px, 147px); }
+      25.71% { transform: translate(0px, 168px); }
+      41.43% { transform: translate(0px, 189px); }
+      42.86% { transform: translate(0px, 210px); }
+      47.14% { transform: translate(0px, 231px); }
+      51.43% { transform: translate(0px, 252px); }
+      55.71% { transform: translate(0px, 273px); }
+      60% { transform: translate(0px, 294px); }
+      64.29% { transform: translate(0px, 315px); }
+      67.14% { transform: translate(0px, 336px); }
+      70.71% { transform: translate(0px, 357px); }
+      73.57% { transform: translate(0px, 378px); }
+      100% { transform: translate(0px, 378px); }
+    }
+    @keyframes t0 {
+      0%, 4.29% { transform: translate(0px, 0px); animation-timing-function: steps(30, end); }
+      12.86%, 100% { transform: translate(253px, 0px); }
+    }
+    @keyframes t1 {
+      0%, 30% { transform: translate(0px, 0px); animation-timing-function: steps(28, end); }
+      38.57%, 100% { transform: translate(236px, 0px); }
+    }
+    @keyframes ca { 0% { opacity: 1; } 15.71% { opacity: 0; } 100% { opacity: 0; } }
+    @keyframes cb { 0% { opacity: 0; } 25.71% { opacity: 1; } 41.43% { opacity: 0; } 100% { opacity: 0; } }
+    @keyframes cc { 0% { opacity: 0; } 73.57% { opacity: 1; } 100% { opacity: 1; } }
+    @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+  </style>
+  <defs>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2157"/><stop offset="1" stop-color="#1b1640"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9a5a"/><stop offset="0.5" stop-color="#9a5be0"/><stop offset="1" stop-color="#4aa8ff"/>
+    </linearGradient>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="1" fill="#ffffff"/>
+    </pattern>
+    <clipPath id="win"><rect width="1000" height="490" rx="14"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#win)">
+    <rect width="1000" height="490" fill="#0e0b1f"/>
+    <rect width="1000" height="40" fill="url(#bar)"/>
+    <rect y="40" width="1000" height="1" fill="#3a2f72"/>
+  </g>
+  <rect x="1" y="1" width="998" height="488" rx="13" fill="none" stroke="url(#edge)" stroke-opacity="0.55" stroke-width="2"/>
+  <circle cx="22" cy="20" r="6.5" fill="#ff5f57"/>
+  <circle cx="42" cy="20" r="6.5" fill="#febc2e"/>
+  <circle cx="62" cy="20" r="6.5" fill="#28c840"/>
+  <text x="500" y="25" text-anchor="middle" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#a99be0">user@desktop: ~</text>
+  <rect x="826" y="10" width="160" height="20" rx="10" fill="#120f26" stroke="#9a5be0" stroke-opacity="0.6"/>
+  <text x="906" y="24" text-anchor="middle" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="11" fill="#d9d2ff">snapd-daily-cleaner 1.6.0</text>
+
+  <g font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#f1eeff" xml:space="preserve">
+    <text x="24" y="70"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">sudo snapd-daily-cleaner check</tspan></text>
+    <text x="24" y="91" fill="#b9a8ff">snapd-daily-cleaner 1.6.0: check — только показ, ничего не удаляется</text>
+    <text x="24" y="112">  code <tspan fill="#a99be0">ревизия 178</tspan> — <tspan fill="#ffb84d">330 МБ</tspan></text>
+    <text x="24" y="133">  discord <tspan fill="#a99be0">ревизия 224</tspan> — <tspan fill="#ffb84d">116 МБ</tspan></text>
+    <text x="24" y="154">  firefox <tspan fill="#a99be0">ревизия 5361</tspan> — <tspan fill="#ffb84d">284 МБ</tspan></text>
+    <text x="24" y="175">  gnome-42-2204 <tspan fill="#a99be0">ревизия 176</tspan> — <tspan fill="#ffb84d">512 МБ</tspan></text>
+    <text x="24" y="196">  telegram-desktop <tspan fill="#a99be0">ревизия 6512</tspan> — <tspan fill="#ffb84d">172 МБ</tspan></text>
+    <text x="24" y="217" fill="#ffe08a" font-weight="bold">старых ревизий: 5, освободится ~1414 МБ</text>
+    <text x="24" y="238"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">sudo snapd-daily-cleaner run</tspan></text>
+    <text x="24" y="259" fill="#b9a8ff">snapd-daily-cleaner 1.6.0: run — чистка сейчас, не глядя на срок (2026-12-28 04:55:02)</text>
+    <text x="24" y="280" fill="#8f82c8">=== 2026-12-28 04:55:02 чистка старых ревизий snap</text>
+    <text x="24" y="301"><tspan fill="#5ee38a">удалена:</tspan> code ревизия 178 (<tspan fill="#ffb84d">330 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/code_178.snap</tspan>)</text>
+    <text x="24" y="322"><tspan fill="#5ee38a">удалена:</tspan> discord ревизия 224 (<tspan fill="#ffb84d">116 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/discord_224.snap</tspan>)</text>
+    <text x="24" y="343"><tspan fill="#5ee38a">удалена:</tspan> firefox ревизия 5361 (<tspan fill="#ffb84d">284 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/firefox_5361.snap</tspan>)</text>
+    <text x="24" y="364"><tspan fill="#5ee38a">удалена:</tspan> gnome-42-2204 ревизия 176 (<tspan fill="#ffb84d">512 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/gnome-42-2204_176.snap</tspan>)</text>
+    <text x="24" y="385"><tspan fill="#5ee38a">удалена:</tspan> telegram-desktop ревизия 6512 (<tspan fill="#ffb84d">172 МБ</tspan>, <tspan fill="#7cc4ff">/var/lib/snapd/snaps/telegram-desktop_6512.snap</tspan>)</text>
+    <text x="24" y="406" fill="#ffffff"><tspan font-weight="bold">итог:</tspan> удалено 5, освобождено ~1414 МБ; следующая чистка — не раньше чем через 72 ч (31.12 04:55)</text>
+    <text x="24" y="427" fill="#4fc3f7">Telegram: отправлено</text>
+    <text x="24" y="448"><tspan fill="#5ee38a" font-weight="bold">$</tspan></text>
+  </g>
+
+  <!-- masks for typing; the cursor rides on the left edge of the mask -->
+  <g class="t0">
+    <rect x="40" y="55" width="256" height="20" fill="#0e0b1f"/>
+    <g class="ca"><rect class="blink" x="41" y="56" width="8.4" height="18" fill="#c9b8ff"/></g>
+  </g>
+  <g class="t1">
+    <rect x="40" y="223" width="240" height="20" fill="#0e0b1f"/>
+    <g class="cb"><rect class="blink" x="41" y="224" width="8.4" height="18" fill="#c9b8ff"/></g>
+  </g>
+  <g class="cc"><rect class="blink" x="41" y="433" width="8.4" height="18" fill="#c9b8ff"/></g>
+
+  <!-- cover that hides the lines not printed yet -->
+  <g clip-path="url(#win)">
+    <rect class="cover" x="0" y="75" width="1000" height="460" fill="#0e0b1f"/>
+    <rect y="41" width="1000" height="449" fill="url(#scan)" opacity="0.035"/>
+  </g>
+  <rect x="1" y="1" width="998" height="488" rx="13" fill="none" stroke="url(#edge)" stroke-opacity="0.55" stroke-width="2"/>
+</svg>
