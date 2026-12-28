@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Unreleased
+
+- README pictures: animated terminal (`check` → `run`), `status` and timer, example Telegram messages, the snaps folder
+  before and after a cleanup, a detailed flow diagram and one row of badges (`docs/`, `tools/render-images.sh`).
+
 ## 1.6.0 — 2026-12-28
 
 - Richer message: the header carries the result (`🧹 snap · освобождено 290 МБ`, on failure
