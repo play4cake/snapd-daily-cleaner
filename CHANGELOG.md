@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 1.6.0 — 2026-12-28
+
+- Richer message: the header carries the result (`🧹 snap · освобождено 290 МБ`, on failure
+  `⚠️ snap · удалено 1 из 2 · освобождено 160 МБ`); a disk line with free space before → after on the partition that
+  holds the revision files (`💾 /  41,2 → 41,5 ГБ свободно · занято 68 %`); the folder and one line per removed file
+  with size and revision (`• discord_327.snap — 160 МБ (ревизия 327)`, up to 6, then «…и ещё N — X»); failures as
+  `❌ … — reason`, deferred revisions as `⏸ …`, then `⏭` next cleanup or `🔁` retry. The log shows the full path of
+  every removed revision.
+- Gateway call is `tv-send -s "snapd-daily-cleaner X.Y.Z"` (no topic flag).
+- 125 checks.
+
+## 1.5.0 — 2026-12-28
+
+- Visible version: `VERSION=` at the top of the script; `snapd-daily-cleaner --version` / `version` prints
+  `snapd-daily-cleaner X.Y.Z` (no root needed); every run starts its log with `snapd-daily-cleaner X.Y.Z: auto|run`;
+  `check` and `status` start with the version. A quiet run (cleanup not due) writes one line to the systemd journal only.
+- Telegram footer is `snapd-daily-cleaner X.Y.Z · machine`, both through the gateway and straight to Telegram.
+  Messages queued by 1.4.0 go out unchanged.
+- The message lists removed revisions, freed space, what failed and why (up to 3 lines, one ASCII line per reason),
+  what was deferred because snapd was busy, and when the next cleanup or retry is due. `status` shows the date of the
+  next cleanup. Tests can run without sudo (`unshare --map-root-user --map-auto`).
+
 ## 1.4.0 — 2026-12-28
 
 - Optional alert gateway client. If `/usr/local/sbin/tv-send` and a non-empty `/etc/telegram-visord.env` exist, the

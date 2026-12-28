@@ -68,7 +68,7 @@ old `.snap` image in `/var/lib/snapd/snaps`.
 ## 💬 Telegram
 
 **Alert gateway (1.4.0, optional).** If `/usr/local/sbin/tv-send` and a non-empty `/etc/telegram-visord.env` exist,
-messages go through that client (`tv-send -s snapd-daily-cleaner -l info|warn`, HTML text on stdin): the gateway
+messages go through that client (`tv-send -s "snapd-daily-cleaner X.Y.Z" -l info|warn`, HTML text on stdin): the gateway
 queues them and adds the footer. If `tv-send` fails, the message goes straight to Telegram as described below.
 
 Optional. If `/etc/container-notify.env` exists (root, mode `600`; the same file as
@@ -93,13 +93,23 @@ On 401, 403 or 404 (a revoked or mistyped token, the bot removed from the chat) 
 bot is fixed. The same goes for a 400 whose Bot API description says the chat or topic is wrong or the bot lacks
 rights ("chat not found", "message thread not found", "upgraded to a supergroup", "not enough rights"): that is a bot
 setting, not the message. The description goes to the log with only safe characters and anything token-like masked. `sudo snapd-daily-cleaner status` shows the queue (the folder is root-only).
-The messages are in Russian:
+The messages are in Russian. The header says how much space was freed (on failure: how many of how many were
+removed), then free space before → after on the partition that holds `/var/lib/snapd/snaps`, the full path, size and
+revision of every removed file (up to 6, then "…and N more"), what failed and why, what was deferred, and when the next
+cleanup or retry is due:
 
 ```
-🧹 snap: старые ревизии очищены
-удалено 6 · освобождено 1,9 ГБ
-discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
-🖥 my-pc · snapd-daily-cleaner          (small italics)
+🧹 snap · освобождено 1,9 ГБ
+💾 /  41,2 → 43,1 ГБ свободно · занято 68 %
+🗑 из /var/lib/snapd/snaps/:
+ • discord_327.snap — 278 МБ (ревизия 327)
+ • firefox_7423.snap — 410 МБ (ревизия 7423)
+ • gnome-46-2404_90.snap — 520 МБ (ревизия 90)
+ • telegram-desktop_7202.snap — 135 МБ (ревизия 7202)
+ • thunderbird_801.snap — 340 МБ (ревизия 801)
+ • vlc_3777.snap — 280 МБ (ревизия 3777)
+⏭ следующая чистка — не раньше чем через 72 ч (31.12 04:55)
+snapd-daily-cleaner 1.6.0 · my-pc          (footer in small italics)
 ```
 
 <a id="en-files"></a>
@@ -112,7 +122,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer`: `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh`: install, remove, status | runs from `/root/snapd-daily-cleaner` |
 | `deploy.sh`: copies the files to machines over ssh and runs `install.sh` there | — |
-| `tests/run-tests.sh`: 95 checks on fake `snap` and `curl` | — |
+| `tests/run-tests.sh`: 125 checks on fake `snap` and `curl` | — |
 
 <a id="en-install"></a>
 ## 🚀 Install
@@ -228,7 +238,7 @@ snapd после обновления оставляет предыдущую р
 ## 💬 Telegram
 
 **Шлюз алертов (1.4.0, по желанию).** Есть `/usr/local/sbin/tv-send` и непустой `/etc/telegram-visord.env` — сообщение
-уходит через этот клиент (`tv-send -s snapd-daily-cleaner -l info|warn`, HTML на stdin): очередь и подпись — у шлюза.
+уходит через этот клиент (`tv-send -s "snapd-daily-cleaner X.Y.Z" -l info|warn`, HTML на stdin): очередь и подпись — у шлюза.
 tv-send отказал — напрямую в Telegram, как описано ниже.
 
 Необязательно. Если есть `/etc/container-notify.env` (владелец root, права `600`; тот же файл, что у
@@ -254,12 +264,22 @@ HOST_LABEL=<имя машины в подписи>
 found», «upgraded to a supergroup», «not enough rights»): это настройка бота, а не сообщение. Пояснение пишется в
 журнал — только безопасные символы, похожее на токен замазано.
 `sudo snapd-daily-cleaner status` показывает очередь (папка доступна только root).
+В заголовке — сколько освобождено (при сбое — сколько удалено из скольких), дальше свободное место на разделе с
+`/var/lib/snapd/snaps` до → после, полный путь, размер и ревизия каждого удалённого файла (до 6, дальше «…и ещё N»),
+что не удалилось и почему, что отложено, когда следующая чистка или повтор:
 
 ```
-🧹 snap: старые ревизии очищены
-удалено 6 · освобождено 1,9 ГБ
-discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
-🖥 my-pc · snapd-daily-cleaner          (мелкий курсив)
+🧹 snap · освобождено 1,9 ГБ
+💾 /  41,2 → 43,1 ГБ свободно · занято 68 %
+🗑 из /var/lib/snapd/snaps/:
+ • discord_327.snap — 278 МБ (ревизия 327)
+ • firefox_7423.snap — 410 МБ (ревизия 7423)
+ • gnome-46-2404_90.snap — 520 МБ (ревизия 90)
+ • telegram-desktop_7202.snap — 135 МБ (ревизия 7202)
+ • thunderbird_801.snap — 340 МБ (ревизия 801)
+ • vlc_3777.snap — 280 МБ (ревизия 3777)
+⏭ следующая чистка — не раньше чем через 72 ч (31.12 04:55)
+snapd-daily-cleaner 1.6.0 · my-pc          (подпись мелким курсивом)
 ```
 
 <a id="ru-files"></a>
@@ -272,7 +292,7 @@ discord, firefox, gnome-46-2404, telegram-desktop, thunderbird, vlc
 | `snapd-daily-cleaner.timer` — `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh` — установка, удаление, статус | запускается из `/root/snapd-daily-cleaner` |
 | `deploy.sh` — копирует файлы на машины по ssh и запускает там `install.sh` | — |
-| `tests/run-tests.sh` — 95 проверок на заглушках `snap` и `curl` | — |
+| `tests/run-tests.sh` — 125 проверок на заглушках `snap` и `curl` | — |
 
 <a id="ru-install"></a>
 ## 🚀 Установка

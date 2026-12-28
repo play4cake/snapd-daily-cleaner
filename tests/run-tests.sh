@@ -3,6 +3,8 @@
 # tests/run-tests.sh — проверка snapd-daily-cleaner на заглушке snap (настоящий snapd не трогается).
 # Запуск — от root (заглушки, настоящий snapd и Telegram не трогаются); временная папка — SNAPD_CLEANER_TEST_TMP:
 #   SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
+# или без sudo — root только в своём пространстве имён (uid 65534 для теста 22 — из /etc/subuid; 2026-12-28):
+#   SNAPD_CLEANER_TEST_TMP=/var/tmp unshare --map-root-user --map-auto bash tests/run-tests.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 # mktemp не удался → T пустой → заглушки легли бы в /bin/snap и /bin/curl (тесты — от root): сразу выход
@@ -54,6 +56,8 @@ export SNAPD_CLEANER_CURL=$T/bin/curl SNAPD_CLEANER_NOTIFY_ENV=$T/none SNAPD_CLE
 # 1.4.0: настоящий клиент шлюза (tv-send) на машине с тестами не вызывается никогда — только заглушка в тесте 30
 export SNAPD_CLEANER_TV_SEND=$T/none SNAPD_CLEANER_TV_CONF=$T/none
 C=$HERE/snapd-daily-cleaner
+V=$(sed -n 's/^VERSION="\([0-9.]*\)".*/\1/p' "$C")   # 1.5.0: версия из самого скрипта — тесты не правятся при каждом выпуске
+SIG="<i>snapd-daily-cleaner $V · test-pc</i>"           # подпись прямого пути (1.5.0)
 reset() {
   rm -rf "$T/state" "$T/log" "$STUB"/{calls,fail,busy,changes,changes-fail,changes-calls,list-fail,curl-args,curl-cfg,curl-code,curl-body} "$T/pwned" "$T/snaps"/* "$T/notify.env"
   cat > "$STUB/list" <<'EOF'
@@ -81,11 +85,13 @@ reset; "$C" run >/dev/null; rc=$?
 grep -q 'remove code --revision=205' "$STUB/calls" && ok "disabled,classic распознан" || bad "disabled,classic пропущен"
 grep -q 'remove firefox --revision=7600' "$STUB/calls" && bad "удалил ТЕКУЩУЮ ревизию" || ok "текущая ревизия не тронута"
 [ -f "$T/state/last-ok" ] && ok "отметка last-ok" || bad "нет отметки"
-grep -q 'итог: удалено 2, освобождено ~5 МБ' "$T/log" && ok "итог в журнале" || bad "журнал: $(cat "$T/log")"
+grep -q 'итог: удалено 2, освобождено ~5 МБ; следующая чистка — не раньше чем через 72 ч (' "$T/log" && ok "итог в журнале со сроком" || bad "журнал: $(cat "$T/log")"
+head -n 1 "$T/log" | grep -q "^snapd-daily-cleaner $V: run — чистка сейчас" && ok "первая строка журнала — версия и режим" || bad "первая строка: $(head -n 1 "$T/log")"
 
-echo "3) auto со свежей отметкой — тихо, без вызовов и без строки в журнале"
+echo "3) auto со свежей отметкой — без вызовов и без строки в файле журнала; одна строка с версией и сроком (1.5.0)"
 reset; mkdir -p "$T/state"; touch "$T/state/last-ok"; out=$("$C" auto); rc=$?
-[ $rc = 0 ] && [ -z "$out" ] && [ ! -f "$STUB/calls" ] && [ ! -f "$T/log" ] && ok "тихий выход" || bad "rc=$rc out=$out"
+[ $rc = 0 ] && [ ! -f "$STUB/calls" ] && [ ! -f "$T/log" ] && ok "тихий выход" || bad "rc=$rc out=$out"
+[ "$(wc -l <<<"$out")" = 1 ] && grep -q "^snapd-daily-cleaner $V: auto — .*срок не подошёл: последняя чистка .*, следующая не раньше " <<<"$out" && ok "строка в журнал systemd: версия, режим, срок" || bad "out=$out"
 
 echo "4) auto с отметкой старше 72 ч — чистит"
 reset; mkdir -p "$T/state"; touch -d '-73 hours' "$T/state/last-ok"; "$C" auto >/dev/null; rc=$?
@@ -132,10 +138,12 @@ echo "12) удалено — одно тихое сообщение: загол�
 reset; tg_env; "$C" run >/dev/null; rc=$?
 [ $rc = 0 ] && [ "$(grep -c '^----$' "$STUB/curl-args" 2>/dev/null)" = 1 ] && ok "одно сообщение" || bad "rc=$rc вызовов: $(grep -c '^----$' "$STUB/curl-args" 2>/dev/null)"
 a=$(cat "$STUB/curl-args" 2>/dev/null)
-grep -q '🧹 snap: старые ревизии очищены' <<<"$a" && ok "заголовок" || bad "заголовок: $a"
-grep -q 'удалено 2 · освобождено 5 МБ' <<<"$a" && ok "итог" || bad "итог"
-grep -q '^firefox, code$' <<<"$a" && ok "имена" || bad "имена"
-grep -q '<i>🖥 test-pc · snapd-daily-cleaner</i>' <<<"$a" && ok "подпись ПК" || bad "подпись"
+grep -qx 'text=🧹 snap · освобождено 5 МБ' <<<"$a" && ok "заголовок с итогом (1.6.0)" || bad "заголовок: $a"
+grep -qx '💾 [^ ]*  [0-9,]* [МГТ]Б → [0-9,]* [МГТ]Б свободно · занято [0-9]* %' <<<"$a" && ok "диск: свободно до → после, занято %" || bad "диск: $a"
+grep -qxF "🗑 из $T/snaps/:" <<<"$a" && ok "папка ревизий — полный путь" || bad "папка: $a"
+grep -qxF ' • firefox_7500.snap — 3 МБ (ревизия 7500)' <<<"$a" && grep -qxF ' • code_205.snap — 2 МБ (ревизия 205)' <<<"$a" && ok "файлы, размер и ревизия" || bad "файлы: $a"
+grep -q '^⏭ следующая чистка — не раньше чем через 72 ч ([0-9][0-9]\.[0-9][0-9] [0-9][0-9]:[0-9][0-9])$' <<<"$a" && ok "когда следующая" || bad "следующая: $a"
+grep -B1 -xF "$SIG" <<<"$a" | head -n 1 | grep -qx '' && ok "подпись «имя версия · ПК» через пустую строку" || bad "подпись: $a"
 grep -q 'disable_notification=true' <<<"$a" && ok "без звука" || bad "со звуком"
 grep -q 'chat_id=-100777' <<<"$a" && ok "чат" || bad "чат"
 grep -q 'TESTTOKEN' <<<"$a" && bad "токен в аргументах curl" || ok "токен не в аргументах"
@@ -145,7 +153,10 @@ grep -q 'Telegram: отправлено' "$T/log" && ok "в журнале «о�
 echo "13) ошибка удаления — сообщение со звуком и «не удалилось»"
 reset; tg_env; echo firefox > "$STUB/fail"; "$C" run >/dev/null
 a=$(cat "$STUB/curl-args" 2>/dev/null)
-grep -q '⚠️ snap: не все старые ревизии удалились' <<<"$a" && grep -q 'не удалилось: firefox (повтор через 6 ч)' <<<"$a" && grep -q 'disable_notification=false' <<<"$a" && ok "громкое с ошибкой" || bad "$a"
+grep -qx 'text=⚠️ snap · удалено 1 из 2 · освобождено 2 МБ' <<<"$a" && grep -q 'disable_notification=false' <<<"$a" && ok "громкое с ошибкой, сколько из скольких" || bad "$a"
+grep -qxF ' • code_205.snap — 2 МБ (ревизия 205)' <<<"$a" && ok "удалённая — в списке" || bad "$a"
+grep -qxF '❌ не удалилась: firefox_7500.snap (ревизия 7500) — cannot remove "firefox": boom' <<<"$a" && ok "что и почему" || bad "почему: $a"
+grep -qx '🔁 повтор — при следующем запуске таймера (в течение 6 ч); журнал: sudo snapd-daily-cleaner status' <<<"$a" && ok "когда повтор и что смотреть" || bad "повтор: $a"
 
 echo "14) нечего удалять / snapd занят — без сообщения"
 reset; tg_env; awk '$NF !~ /disabled/' "$STUB/list" > "$STUB/l2" && mv "$STUB/l2" "$STUB/list"; "$C" run >/dev/null
@@ -188,8 +199,14 @@ rm -f "$STUB/fail"; "$C" run >/dev/null
 echo "22) файл бота могут менять другие (666) или владелец не root — Telegram пропущен"
 reset; tg_env; chmod 666 "$T/notify.env"; "$C" run >/dev/null; rc=$?
 [ $rc = 0 ] && [ ! -f "$STUB/curl-args" ] && grep -q 'Telegram пропущен' "$T/log" && ok "666 — пропущен" || bad "rc=$rc"
-reset; tg_env; chown 65534 "$T/notify.env"; "$C" run >/dev/null
-[ ! -f "$STUB/curl-args" ] && ok "не root — пропущен" || bad "отправил при чужом владельце"
+reset; tg_env
+if chown 65534 "$T/notify.env" 2>/dev/null; then "$C" run >/dev/null
+else
+  # 2026-12-28: без sudo (unshare) chown запрещён — Ubuntu (AppArmor) не даёт CAP_CHOWN в пространстве имён
+  # пользователя; файл настоящего root там виден как 65534 — тот же случай «владелец не root»
+  SNAPD_CLEANER_NOTIFY_ENV=/etc/hostname "$C" run >/dev/null
+fi
+[ ! -f "$STUB/curl-args" ] && grep -q 'владелец не root' "$T/log" && ok "не root — пропущен" || bad "отправил при чужом владельце"
 
 echo "23) файл бота не выполняется; HOST_LABEL экранируется; кривой токен — пропуск"
 reset; tg_env
@@ -296,19 +313,84 @@ chmod +x "$T/bin/tv-send"
 tvreset() { reset; tg_env; rm -f "$STUB"/tv-args "$STUB"/tv-conf "$STUB"/tv-stdin "$STUB"/tv-code; echo TV_TOKEN=x > "$T/tv.env"; }
 export SNAPD_CLEANER_TV_SEND=$T/bin/tv-send SNAPD_CLEANER_TV_CONF=$T/tv.env
 tvreset; "$C" run >/dev/null
-grep -qx -- '-s snapd-daily-cleaner -l info' "$STUB/tv-args" 2>/dev/null && ok "через шлюз, тихое — info" || bad "аргументы: $(cat "$STUB/tv-args" 2>/dev/null)"
+grep -qx -- "-s snapd-daily-cleaner $V -l info" "$STUB/tv-args" 2>/dev/null && ok "через шлюз: служба с версией, без -T (1.6.0), тихое — info" || bad "аргументы: $(cat "$STUB/tv-args" 2>/dev/null)"
 grep -qx "$T/tv.env" "$STUB/tv-conf" && ok "файл ключа передан (TV_CONF)" || bad "TV_CONF"
-grep -q '🧹 snap: старые ревизии очищены' "$STUB/tv-stdin" && ! grep -q '🖥' "$STUB/tv-stdin" && ok "текст без своей подписи" || bad "текст: $(cat "$STUB/tv-stdin")"
+grep -qx '🧹 snap · освобождено 5 МБ' "$STUB/tv-stdin" && ! grep -q '<i>' "$STUB/tv-stdin" && ok "текст без своей подписи" || bad "текст: $(cat "$STUB/tv-stdin")"
+grep -qxF ' • firefox_7500.snap — 3 МБ (ревизия 7500)' "$STUB/tv-stdin" && grep -q '^💾 ' "$STUB/tv-stdin" && grep -q '^⏭ следующая чистка — не раньше чем через 72 ч' "$STUB/tv-stdin" && ok "итог через шлюз тот же" || bad "текст: $(cat "$STUB/tv-stdin")"
 [ ! -f "$STUB/curl-args" ] && ok "напрямую не слали" || bad "был curl"
 grep -q 'отправлено через шлюз' "$T/log" && ok "в журнале «через шлюз»" || bad "журнал"
 tvreset; echo firefox > "$STUB/fail"; "$C" run >/dev/null
-grep -qx -- '-s snapd-daily-cleaner -l warn' "$STUB/tv-args" && ok "ошибка удаления — warn" || bad "уровень: $(cat "$STUB/tv-args")"
+grep -qx -- "-s snapd-daily-cleaner $V -l warn" "$STUB/tv-args" && ok "ошибка удаления — warn" || bad "уровень: $(cat "$STUB/tv-args")"
 tvreset; echo 2 > "$STUB/tv-code"; "$C" run >/dev/null
-[ -f "$STUB/curl-args" ] && grep -q '<i>🖥 test-pc · snapd-daily-cleaner</i>' "$STUB/curl-args" && ok "шлюз отказал — напрямую со своей подписью" || bad "запасной путь"
+[ -f "$STUB/curl-args" ] && grep -qxF "$SIG" "$STUB/curl-args" && ok "шлюз отказал — напрямую со своей подписью (с версией)" || bad "запасной путь"
 grep -q 'tv-send код 2' "$T/log" && ok "код отказа в журнале" || bad "журнал отказа"
 tvreset; : > "$T/tv.env"; "$C" run >/dev/null
 [ ! -f "$STUB/tv-args" ] && [ -f "$STUB/curl-args" ] && ok "пустой файл ключа — шлюз не зовём" || bad "пустой ключ"
 export SNAPD_CLEANER_TV_SEND=$T/none SNAPD_CLEANER_TV_CONF=$T/none
+
+echo "31) версия (1.5.0): --version и version — «snapd-daily-cleaner X.Y.Z», код 0; в check и status — первой строкой"
+[[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && ok "VERSION=$V в начале скрипта" || bad "VERSION не найдена: «$V»"
+for a in --version version; do
+  out=$("$C" "$a"); rc=$?
+  [ $rc = 0 ] && [ "$out" = "snapd-daily-cleaner $V" ] && ok "$a" || bad "$a: rc=$rc out=$out"
+done
+if [ -f "$HERE/CHANGELOG.md" ]; then
+  grep -m1 '^## ' "$HERE/CHANGELOG.md" | grep -q "^## $V " && ok "CHANGELOG начинается с $V" || bad "CHANGELOG: $(grep -m1 '^## ' "$HERE/CHANGELOG.md")"
+fi
+reset; out=$("$C" check); [ "$(head -n 1 <<<"$out")" = "snapd-daily-cleaner $V: check — только показ, ничего не удаляется" ] && ok "check: версия первой строкой" || bad "check: $(head -n 1 <<<"$out")"
+reset; "$C" run >/dev/null; out=$("$C" status)
+[ "$(head -n 1 <<<"$out")" = "snapd-daily-cleaner $V" ] && ok "status: версия первой строкой" || bad "status: $(head -n 1 <<<"$out")"
+grep -q 'следующая — не раньше [0-9][0-9]\.[0-9][0-9] [0-9][0-9]:[0-9][0-9] (раз в 72 ч)' <<<"$out" && ok "status: дата следующей чистки" || bad "status: $out"
+reset; mkdir -p "$T/state"; touch -d '-73 hours' "$T/state/last-ok"; "$C" auto >/dev/null
+head -n 1 "$T/log" | grep -q "^snapd-daily-cleaner $V: auto — по таймеру, чистка раз в 72 ч (" && ok "auto: первая строка журнала" || bad "auto: $(head -n 1 "$T/log")"
+reset; mkdir -p "$T/state"; flock "$T/state/lock" sleep 3 & sleep 0.5
+out=$("$C" run); wait
+head -n 1 <<<"$out" | grep -q "^snapd-daily-cleaner $V: run" && grep -q 'уже идёт' <<<"$out" && ok "«уже идёт» — тоже с версией" || bad "out=$out"
+
+echo "32) snapd занят — в журнале что отложено и когда повтор; в чистке часть отложена — это в сообщении"
+reset; tg_env; printf 'ID Status Spawn Ready Summary\n1 Doing x - y\n' > "$STUB/changes"; "$C" run >/dev/null
+grep -q 'snapd занят (идёт обновление или не отвечает) — отложено: firefox 7500, code 205; повтор — при следующем запуске таймера (в течение 6 ч)' "$T/log" && ok "занят: что и когда" || bad "журнал: $(cat "$T/log")"
+[ ! -f "$STUB/curl-args" ] && ok "занят — по-прежнему молча" || bad "сообщение при «занят»"
+reset; tg_env; echo firefox > "$STUB/busy"; "$C" run >/dev/null; a=$(cat "$STUB/curl-args" 2>/dev/null)
+grep -qx 'text=🧹 snap · освобождено 2 МБ · отложено 1' <<<"$a" && grep -qx '⏸ отложено (у snapd шло обновление): firefox_7500.snap' <<<"$a" && ok "отложенное в сообщении" || bad "$a"
+grep -qx '🔁 повтор — при следующем запуске таймера (в течение 6 ч)' <<<"$a" && grep -q 'disable_notification=true' <<<"$a" && ok "повтор, без звука" || bad "$a"
+
+echo "33) много ошибок — до 3 строк «почему» и «…и ещё N»; причина — одна строка, разметка экранирована"
+reset; tg_env
+printf 'Name Version Rev Tracking Publisher Notes\n' > "$STUB/list"
+r=10; for x in a b c d e; do r=$((r + 1)); printf '%s 1 %s latest/stable p disabled\n' "$x" "$r" >> "$STUB/list"; echo "$x" >> "$STUB/fail"; done
+"$C" run >/dev/null; a=$(cat "$STUB/curl-args" 2>/dev/null)
+[ "$(grep -c '^❌ не удалилась: ' <<<"$a")" = 3 ] && grep -qx '…и ещё 2 — см. журнал' <<<"$a" && grep -qx 'text=⚠️ snap · удалено 0 из 5 · освобождено 0 МБ' <<<"$a" && ok "5 ошибок — 3 строки и «ещё 2»" || bad "$a"
+! grep -q '^💾 \|^🗑 ' <<<"$a" && ok "ничего не удалено — без строк диска и файлов" || bad "$a"
+reset; tg_env
+cat > "$T/bin/snap-html" <<'EOF'
+#!/bin/bash
+[ "$1" = remove ] && { printf 'error: cannot remove "%s": <b>x</b> & y\n\tвторая строка\n' "$2" >&2; exit 1; }
+exec "$STUB_SNAP" "$@"
+EOF
+chmod +x "$T/bin/snap-html"
+STUB_SNAP=$T/bin/snap SNAPD_CLEANER_SNAP=$T/bin/snap-html "$C" run >/dev/null; a=$(cat "$STUB/curl-args" 2>/dev/null)
+grep -qxF '❌ не удалилась: firefox_7500.snap (ревизия 7500) — cannot remove "firefox": &lt;b&gt;x&lt;/b&gt; &amp; y' <<<"$a" && ok "причина: одна строка, без не-ASCII, экранирована" || bad "$(grep 'не удалилась' <<<"$a")"
+
+echo "34) очередь от 1.4.0 (старая подпись) — уходит как есть, с пометкой «задержано»; новая — с новой подписью"
+reset; tg_env; mkdir -p "$T/state/tg-queue"; chmod 700 "$T/state/tg-queue"; touch "$T/state/last-ok"
+printf '🧹 snap: старые ревизии очищены\nудалено 1 · освобождено 135 МБ\ntelegram-desktop\n<i>🖥 test-pc · snapd-daily-cleaner</i>' > "$T/state/tg-queue/1766880000-42-0"
+"$C" auto >/dev/null; a=$(cat "$STUB/curl-args" 2>/dev/null)
+[ ! -e "$T/state/tg-queue/1766880000-42-0" ] && [ "$(grep -c '^----$' <<<"$a")" = 1 ] && ok "старое сообщение отправлено и убрано" || bad "очередь: $(ls "$T/state/tg-queue")"
+grep -qxF '<i>🖥 test-pc · snapd-daily-cleaner</i>' <<<"$a" && grep -q '^<i>⏳ задержано: не было связи с Telegram (событие от ' <<<"$a" && ! grep -qF "$SIG" <<<"$a" && ok "текст 1.4.0 не изменён, пометка добавлена" || bad "$a"
+reset; tg_env; printf 000 > "$STUB/curl-code"; "$C" run >/dev/null
+f=$(find "$T/state/tg-queue" -type f | head -n 1)
+[ -n "$f" ] && grep -qxF "$SIG" "$f" && ok "в очереди 1.5.0 — новая подпись" || bad "очередь: $(cat "$f" 2>/dev/null)"
+
+echo "35) много ревизий (1.6.0) — в сообщении 6 файлов и «…и ещё N — X»; точка монтирования — та, где лежат ревизии"
+reset; tg_env; rm -f "$T/snaps"/*
+printf 'Name Version Rev Tracking Publisher Notes\n' > "$STUB/list"
+for i in 1 2 3 4 5 6 7 8; do printf 'app%s 1 %s latest/stable p disabled\n' "$i" "$((100 + i))" >> "$STUB/list"; head -c 1048576 /dev/zero > "$T/snaps/app${i}_$((100 + i)).snap"; done
+"$C" run >/dev/null; a=$(cat "$STUB/curl-args" 2>/dev/null)
+[ "$(grep -c '^ • app[0-9]_1[0-9][0-9]\.snap — 1 МБ (ревизия 1[0-9][0-9])$' <<<"$a")" = 6 ] && grep -qx ' …и ещё 2 — 2 МБ' <<<"$a" && ok "6 строк и «…и ещё 2 — 2 МБ»" || bad "$a"
+m=$(df -P -- "$T/snaps" | awk 'NR == 2 { print $6 }')
+grep -q "^💾 $m  " <<<"$a" && ok "раздел ревизий: $m" || bad "диск: $(grep '💾' <<<"$a")"
+grep -q "удалена: app1 ревизия 101 (1 МБ, $T/snaps/app1_101.snap)" "$T/log" && ok "в журнале — полный путь" || bad "журнал: $(grep удалена "$T/log" | head -n 1)"
 
 echo "11) синтаксис"
 for f in snapd-daily-cleaner install.sh deploy.sh; do bash -n "$HERE/$f" && ok "bash -n $f" || bad "bash -n $f"; done
