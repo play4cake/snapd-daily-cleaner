@@ -1,7 +1,11 @@
-# Проверка чистки snap (snapd-daily-cleaner): через 15 минут после включения и дальше
-# каждые 6 часов. Удаляет служба, только если с прошлой удачной чистки прошло 3 дня (72 ч), — так частые
-# перезагрузки десктопов не дают лишних запусков, а без перезагрузок раз в 3 дня чистка всё равно будет.
-# 15 минут — чтобы не толкаться с автообновлениями сразу после загрузки (snap refresh).
+# EN: Check for the snap cleanup (snapd-daily-cleaner): 15 minutes after power-on and then every 6 hours.
+#   The service removes something only if 3 days (72 h minus 10 minutes) have passed since the last successful cleanup: frequent
+#   desktop reboots cause no extra runs, and without reboots the cleanup still happens once in 3 days.
+#   15 minutes: to stay clear of automatic updates right after boot (snap refresh).
+# RU: Проверка чистки snap (snapd-daily-cleaner): через 15 минут после включения и дальше каждые 6 часов.
+#   Удаляет служба, только если с прошлой удачной чистки прошло 3 дня (72 ч минус 10 минут): так частые перезагрузки
+#   десктопов не дают лишних запусков, а без перезагрузок раз в 3 дня чистка всё равно будет.
+#   15 минут: чтобы не толкаться с автообновлениями сразу после загрузки (snap refresh).
 [Unit]
 Description=Проверка чистки старых ревизий snap (через 15 мин после включения и каждые 6 ч)
 
