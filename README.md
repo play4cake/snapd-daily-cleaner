@@ -79,32 +79,48 @@ old `.snap` image in `/var/lib/snapd/snaps`.
 messages go through that client (`tv-send -s "snapd-daily-cleaner X.Y.Z" -l info|warn`, HTML text on stdin): the gateway
 queues them and adds the footer. If `tv-send` fails, the message goes straight to Telegram as described below.
 
-Optional. If `/etc/container-notify.env` exists (root, mode `600`; the same file as
-[container-notify](https://github.com/play4cake/container-notify) uses):
+**Bot and chat (optional).** They are in `/etc/container-notify.env` (root, mode `600`), the same file as
+[container-notify](https://github.com/play4cake/container-notify) uses:
 
 ```bash
 TG_BOT_TOKEN=<bot token>
 TG_CHAT_ID=<chat id>
 HOST_LABEL=<machine name for the signature>
-# TG_THREAD_ID=<topic id in a group with topics>
 ```
 
-after a run that removed something you get one short silent message; with sound if a revision failed (once for the
-same failure, not every 6 hours). "Nothing to remove" and "snapd busy" send nothing. If Telegram does not answer:
-3 tries, and the run still counts as good. No file means the result goes only to the log.
+For a group with topics add one more line with the topic id:
 
-**No connection to Telegram** (a desktop without VPN where the API is blocked, a network outage): the message waits in
-`/var/lib/snapd-daily-cleaner/tg-queue/` (mode 700, up to 20 messages, the oldest drop out) and is sent on the next
-timer run (every 6 hours, even when no cleanup is due) marked "⏳ delayed". Without a connection the queue gets one
-try and stops; queued messages go out 1 second apart. A message Telegram rejects as such (400, 413) is not queued.
-On 401, 403 or 404 (a revoked or mistyped token, the bot removed from the chat) the message stays queued until the
-bot is fixed. The same goes for a 400 whose Bot API description says the chat or topic is wrong or the bot lacks
-rights ("chat not found", "message thread not found", "upgraded to a supergroup", "not enough rights"): that is a bot
-setting, not the message. The description goes to the log with only safe characters and anything token-like masked. `sudo snapd-daily-cleaner status` shows the queue (the folder is root-only).
-The messages are in Russian. The header says how much space was freed (on failure: how many of how many were
-removed), then free space before → after on the partition that holds `/var/lib/snapd/snaps`, the full path, size and
-revision of every removed file (up to 6, then "…and N more"), what failed and why, what was deferred, and when the next
-cleanup or retry is due:
+```bash
+TG_THREAD_ID=<topic id>
+```
+
+- After a run that removed something you get one short silent message. If a revision failed, it comes with sound, once
+  for the same failure and not every 6 hours.
+- "Nothing to remove" and "snapd busy" send nothing.
+- If Telegram does not answer, there are 3 tries, and the run still counts as good.
+- Without the file the result goes only to the log.
+
+**No connection to Telegram** (a desktop without VPN where the API is blocked, a network outage):
+
+- The message waits in `/var/lib/snapd-daily-cleaner/tg-queue/` (mode 700, up to 20 messages, the oldest drop out). It
+  is sent on the next timer run (every 6 hours, even when no cleanup is due) marked "⏳ delayed".
+- Without a connection the queue gets one try and stops. Queued messages go out 1 second apart.
+- A message that Telegram rejects as such (400, 413) is not queued.
+- On 401, 403 or 404 (a revoked or mistyped token, the bot removed from the chat) the message stays queued until the
+  bot is fixed.
+- A 400 also stays queued if its Bot API description says that the chat or topic is wrong or the bot lacks rights
+  ("chat not found", "message thread not found", "upgraded to a supergroup", "not enough rights"). That is a bot
+  setting, not the message.
+- The description goes to the log with only safe characters, and anything that looks like a token is masked.
+- `sudo snapd-daily-cleaner status` shows the queue (the folder is root-only).
+
+**What is in the message.** The messages are in Russian:
+
+- the header: how much space was freed (on failure: how many of how many were removed);
+- free space before → after on the partition that holds `/var/lib/snapd/snaps`;
+- the folder, the name, size and revision of every removed file (up to 6, then "…and N more");
+- what failed and why, what was deferred;
+- when the next cleanup or retry is due.
 
 ```
 🧹 snap · освобождено 1,9 ГБ
@@ -117,8 +133,11 @@ cleanup or retry is due:
  • thunderbird_801.snap — 340 МБ (ревизия 801)
  • vlc_3777.snap — 280 МБ (ревизия 3777)
 ⏭ следующая чистка — не раньше чем через 72 ч (31.12 04:55)
-snapd-daily-cleaner 1.6.0 · my-pc          (footer in small italics)
+
+snapd-daily-cleaner 1.6.0 · my-pc
 ```
+
+The last line is the footer, in Telegram it is in italics.
 
 <p align="center"><img src="docs/messages-cleanup.png" alt="Example Telegram messages: a regular cleanup of 5 revisions, and a delayed report of 9 revisions with the line «…and 3 more»" width="600"><br><sub>A regular cleanup and a delayed one (messages are in Russian)</sub></p>
 
@@ -133,9 +152,9 @@ snapd-daily-cleaner 1.6.0 · my-pc          (footer in small italics)
 | `snapd-daily-cleaner.service`: root, `Type=oneshot`, low priority, sandboxed | `/etc/systemd/system/` |
 | `snapd-daily-cleaner.timer`: `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
 | `install.sh`: install, remove, status | runs from `/root/snapd-daily-cleaner` |
-| `deploy.sh`: copies the files to machines over ssh and runs `install.sh` there | — |
-| `tests/run-tests.sh`: 125 checks on fake `snap` and `curl` | — |
-| `docs/`: README pictures (SVG sources and PNG); `tools/render-images.sh` renders the PNG with headless Chrome | — |
+| `deploy.sh`: copies the files to machines over ssh and runs `install.sh` there | – |
+| `tests/run-tests.sh`: 125 checks on fake `snap` and `curl` | – |
+| `docs/`: README pictures (SVG sources and PNG); `tools/render-images.sh` renders the PNG with headless Chrome | – |
 
 <a id="en-install"></a>
 ## 🚀 Install
@@ -144,8 +163,14 @@ On your own machine:
 
 ```bash
 git clone https://github.com/play4cake/snapd-daily-cleaner && cd snapd-daily-cleaner
-sudo ./install.sh install     # script, service and timer; shows what will be removed
-sudo ./install.sh run         # clean now, don't wait for the timer
+sudo ./install.sh install
+```
+
+It installs the script, the service and the timer and shows what will be removed. To clean now, without waiting for the
+timer:
+
+```bash
+sudo ./install.sh run
 ```
 
 On several machines at once (root login by key):
@@ -159,11 +184,21 @@ On several machines at once (root login by key):
 ## 🧰 Commands
 
 ```bash
-sudo snapd-daily-cleaner check     # what will be removed and how much space it frees; changes nothing
-sudo snapd-daily-cleaner run       # clean now
-sudo snapd-daily-cleaner status    # timer, last run, end of the log
-sudo ./install.sh log              # last 60 lines of the log
-sudo ./install.sh uninstall        # stop and remove (the log and the last-run time stay)
+sudo snapd-daily-cleaner check
+sudo snapd-daily-cleaner run
+sudo snapd-daily-cleaner status
+sudo ./install.sh log
+```
+
+- `check`: what will be removed and how much space it frees, changes nothing.
+- `run`: clean now.
+- `status`: timer, last run, end of the log.
+- `log`: the last 60 lines of the log.
+
+Stop and remove the service. The log and the last-run time stay:
+
+```bash
+sudo ./install.sh uninstall
 ```
 
 <p align="center"><img src="docs/terminal-status.png" alt="Terminal: systemctl list-timers, snapd-daily-cleaner status with the end of the log, and a quiet timer run in the systemd journal" width="100%"><br><sub>Timer, status and a quiet run (output is in Russian)</sub></p>
@@ -179,16 +214,24 @@ ShellCheck on every change.
 sudo SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
 ```
 
-They check: counting and `check` without removal; removal of `disabled` and `disabled,classic` with the current
-revision left alone; the period; "busy" and "change in progress" put off with code 0; a failed removal gives code 1
-and no timestamp; a failed `snap list` or `snap changes`; no snap; log trimming; the Telegram message, its silent and
-loud forms, no second alert for the same failure, the token off the curl command line; a bot file that is
-world-writable, owned by someone else, contains `$(…)` or a bad token; HTML in the machine name; the lock; a log
-that is a symbolic link; the Telegram queue (no connection → queued with mode 700 and no token in the file, sent
-marked "delayed" on the next run, 400 not queued, 429 queued, 401 keeps a loud message queued and sends it loud once
-fixed, 400 "chat not found", "thread not found", "upgraded to a supergroup" and "not enough rights" queued, a token in the
-description masked, no markup or `$(` from the reply in the log, no bot file → the queue waits, at most 20 with the oldest dropped, foreign files, `.tmp` and symlinks left
-alone, one try without a connection, shown by `status`); `bash -n` and `systemd-analyze verify`.
+What they check:
+
+- **Cleanup:** counting and `check` without removal; removal of `disabled` and `disabled,classic` with the current
+  revision left alone; the period; no snap.
+- **Failures:** "busy" and "change in progress" are put off with code 0; a failed removal gives code 1 and no timestamp;
+  a failed `snap list` or `snap changes`.
+- **Log and lock:** log trimming, a log that is a symbolic link, one run at a time.
+- **Telegram message:** its silent and loud forms, no second alert for the same failure, the token off the curl command
+  line, HTML in the machine name.
+- **Bot file:** world-writable, owned by someone else, with `$(…)` or a bad token.
+- **Queue without a connection:** the message is queued with mode 700 and no token in the file, there is one try, the next
+  run sends it marked "delayed".
+- **Queue and Telegram answers:** 400 is not queued, 429 is queued, 401 keeps a loud message queued and sends it loud once
+  fixed. 400 with "chat not found", "thread not found", "upgraded to a supergroup" or "not enough rights" is queued.
+- **Queue contents:** at most 20 messages with the oldest dropped; foreign files, `.tmp` and symlinks are left alone;
+  without the bot file the queue waits; `status` shows it.
+- **Text from the reply in the log:** a token is masked, markup and `$(` don't get there.
+- **Syntax:** `bash -n` and `systemd-analyze verify`.
 
 <a id="en-undo"></a>
 ## ↩️ Undo
@@ -218,8 +261,8 @@ back, but `snap revert` still works with the old revision snapd keeps after the 
 # 🧹 snapd-daily-cleaner
 
 Служба systemd от root раз в 3 дня удаляет старые (отключённые, `disabled`) ревизии snap. Они копятся после каждого
-обновления: по 100–300 МБ на приложение, на десктопе с Firefox, Telegram, Discord и десятком других snap — гигабайты.
-Работает на Ubuntu и любом Linux с systemd и snapd (MX Linux — только при загрузке с systemd: без него snapd не
+обновления: по 100–300 МБ на приложение, а на десктопе с Firefox, Telegram, Discord и десятком других snap это гигабайты.
+Работает на Ubuntu и любом Linux с systemd и snapd (на MX Linux только при загрузке с systemd: без него snapd не
 работает).
 
 <p align="center"><img src="docs/terminal-run.svg" alt="Терминал: snapd-daily-cleaner check показывает 5 старых ревизий, run удаляет их и шлёт отчёт в Telegram" width="100%"><br><sub>Сначала check, потом run (анимация)</sub></p>
@@ -240,8 +283,8 @@ snapd после обновления оставляет предыдущую р
 
 - **Таймер** `snapd-daily-cleaner.timer`: через 15 минут после включения и дальше каждые 6 часов (+ до 5 минут
   случайно). Чистит служба, только если с прошлой **удачной** чистки прошло 72 ч (минус 10 минут на разброс
-  таймера). Частые перезагрузки не дают лишних запусков, а без перезагрузок раз в 3 дня чистка всё равно будет. Срок —
-  `PERIOD_H` в начале скрипта (или переменная `SNAPD_CLEANER_PERIOD_H`).
+  таймера). Частые перезагрузки не дают лишних запусков, а без перезагрузок раз в 3 дня чистка всё равно будет. Срок
+  задаёт `PERIOD_H` в начале скрипта (или переменная `SNAPD_CLEANER_PERIOD_H`).
 - **Удаляются только ревизии с пометкой `disabled`** (в т.ч. `disabled,classic`): `snap remove <имя> --revision=<N>`.
   Текущая ревизия, её данные и общие данные `~/snap/<имя>/common` (профили и сессии браузеров, мессенджеры) не
   трогаются.
@@ -251,43 +294,58 @@ snapd после обновления оставляет предыдущую р
   кодом 1 (видно как упавшая служба в мониторинге), повтор через 6 ч.
 - **snap не установлен** → служба не запускается (`ConditionPathIsDirectory=/var/lib/snapd/snaps`).
 - **Без помех:** `Nice=19`, `CPUSchedulingPolicy=idle`, `IOSchedulingClass=idle`. Один запуск за раз (`flock`).
-- **Журнал** — `/var/log/snapd-daily-cleaner.log`: что удалено и сколько места освободилось. Тихие запуски (срок не
-  подошёл) строк не пишут. Остаются последние ~500 строк. Отметка последней удачной чистки —
+- **Журнал** `/var/log/snapd-daily-cleaner.log`: что удалено и сколько места освободилось. Тихие запуски (срок не
+  подошёл) строк не пишут. Остаются последние ~500 строк. Отметка последней удачной чистки лежит в
   `/var/lib/snapd-daily-cleaner/last-ok`.
 
 <a id="ru-telegram"></a>
 ## 💬 Telegram
 
-**Шлюз алертов (1.4.0, по желанию).** Есть `/usr/local/sbin/tv-send` и непустой `/etc/telegram-visord.env` — сообщение
-уходит через этот клиент (`tv-send -s "snapd-daily-cleaner X.Y.Z" -l info|warn`, HTML на stdin): очередь и подпись — у шлюза.
-tv-send отказал — напрямую в Telegram, как описано ниже.
+**Шлюз алертов (1.4.0, по желанию).** Если есть `/usr/local/sbin/tv-send` и непустой `/etc/telegram-visord.env`, сообщение
+уходит через этот клиент (`tv-send -s "snapd-daily-cleaner X.Y.Z" -l info|warn`, HTML на stdin): шлюз держит очередь
+и ставит подпись. Если `tv-send` отказал, сообщение уходит напрямую в Telegram, как описано ниже.
 
-Необязательно. Если есть `/etc/container-notify.env` (владелец root, права `600`; тот же файл, что у
-[container-notify](https://github.com/play4cake/container-notify)):
+**Бот и чат (по желанию).** Они лежат в `/etc/container-notify.env` (владелец root, права `600`), это тот же файл, что у
+[container-notify](https://github.com/play4cake/container-notify):
 
 ```bash
 TG_BOT_TOKEN=<токен бота>
 TG_CHAT_ID=<id чата>
 HOST_LABEL=<имя машины в подписи>
-# TG_THREAD_ID=<id темы в группе с темами>
 ```
 
-после чистки, которая что-то удалила, приходит короткое сообщение без звука; со звуком — если ревизия не удалилась
-(один раз на один и тот же сбой, а не каждые 6 ч). «Нечего удалять» и «snapd занят» — молча. Telegram не ответил —
-3 попытки, чистка всё равно считается удачной. Нет файла — итог только в журнале.
+Для группы с темами добавьте ещё одну строку с id темы:
 
-**Нет связи с Telegram** (десктоп без VPN, где API заблокирован, сбой сети) — сообщение ждёт в
-`/var/lib/snapd-daily-cleaner/tg-queue/` (права 700, до 20 шт., старые выпадают) и уходит при следующем запуске
-таймера (каждые 6 ч, даже если чистка ещё не нужна) с пометкой «⏳ задержано». Без связи очередь — одна попытка и стоп.
-Между задержанными пауза 1 с. Сообщение, которое Telegram отверг (400, 413), в очередь не ставится; при 401, 403,
-404 (токен отозван или с опечаткой, бот убран из чата) оно ждёт в очереди, пока бота не починят. Так же ждёт 400,
-если пояснение Bot API говорит о неверном чате или теме либо о правах бота («chat not found», «message thread not
-found», «upgraded to a supergroup», «not enough rights»): это настройка бота, а не сообщение. Пояснение пишется в
-журнал — только безопасные символы, похожее на токен замазано.
-`sudo snapd-daily-cleaner status` показывает очередь (папка доступна только root).
-В заголовке — сколько освобождено (при сбое — сколько удалено из скольких), дальше свободное место на разделе с
-`/var/lib/snapd/snaps` до → после, полный путь, размер и ревизия каждого удалённого файла (до 6, дальше «…и ещё N»),
-что не удалилось и почему, что отложено, когда следующая чистка или повтор:
+```bash
+TG_THREAD_ID=<id темы>
+```
+
+- После чистки, которая что-то удалила, приходит одно короткое сообщение без звука. Если ревизия не удалилась, оно
+  приходит со звуком, один раз на один и тот же сбой, а не каждые 6 ч.
+- «Нечего удалять» и «snapd занят» ничего не присылают.
+- Если Telegram не ответил, будет 3 попытки, и чистка всё равно считается удачной.
+- Без этого файла итог пишется только в журнал.
+
+**Нет связи с Telegram** (десктоп без VPN, где API заблокирован, сбой сети):
+
+- Сообщение ждёт в `/var/lib/snapd-daily-cleaner/tg-queue/` (права 700, до 20 сообщений, самые старые выпадают). Оно
+  уходит при следующем запуске таймера (каждые 6 ч, даже если чистка ещё не нужна) с пометкой «⏳ задержано».
+- Без связи очередь делает одну попытку и останавливается. Между задержанными сообщениями пауза 1 с.
+- Сообщение, которое Telegram отверг (400, 413), в очередь не ставится.
+- При 401, 403 или 404 (токен отозван или с опечаткой, бот убран из чата) сообщение ждёт в очереди, пока бота не
+  починят.
+- Так же ждёт 400, если пояснение Bot API говорит о неверном чате или теме либо о правах бота («chat not found»,
+  «message thread not found», «upgraded to a supergroup», «not enough rights»). Это настройка бота, а не сообщение.
+- Пояснение пишется в журнал, в нём остаются только безопасные символы, а похожее на токен замазано.
+- `sudo snapd-daily-cleaner status` показывает очередь (папка доступна только root).
+
+**Что в сообщении.** Сообщения приходят на русском:
+
+- заголовок: сколько освобождено (при сбое: сколько удалено из скольких);
+- свободное место на разделе с `/var/lib/snapd/snaps` до → после;
+- папка, имя, размер и ревизия каждого удалённого файла (до 6, дальше «…и ещё N»);
+- что не удалилось и почему, что отложено;
+- когда следующая чистка или повтор.
 
 ```
 🧹 snap · освобождено 1,9 ГБ
@@ -300,8 +358,11 @@ found», «upgraded to a supergroup», «not enough rights»): это настр
  • thunderbird_801.snap — 340 МБ (ревизия 801)
  • vlc_3777.snap — 280 МБ (ревизия 3777)
 ⏭ следующая чистка — не раньше чем через 72 ч (31.12 04:55)
-snapd-daily-cleaner 1.6.0 · my-pc          (подпись мелким курсивом)
+
+snapd-daily-cleaner 1.6.0 · my-pc
 ```
+
+Последняя строка это подпись, в Telegram она курсивом.
 
 <p align="center"><img src="docs/messages-cleanup.png" alt="Примеры сообщений в Telegram: обычная чистка 5 ревизий и задержанный отчёт о 9 ревизиях со строкой «…и ещё 3»" width="600"><br><sub>Обычная чистка и задержанное сообщение</sub></p>
 
@@ -312,13 +373,13 @@ snapd-daily-cleaner 1.6.0 · my-pc          (подпись мелким кур�
 
 | В репо | На машине |
 |---|---|
-| `snapd-daily-cleaner` — сам скрипт (`auto`, `run`, `check`, `status`) | `/usr/local/sbin/snapd-daily-cleaner` |
-| `snapd-daily-cleaner.service` — от root, `Type=oneshot`, низкий приоритет, песочница systemd | `/etc/systemd/system/` |
-| `snapd-daily-cleaner.timer` — `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
-| `install.sh` — установка, удаление, статус | запускается из `/root/snapd-daily-cleaner` |
-| `deploy.sh` — копирует файлы на машины по ssh и запускает там `install.sh` | — |
-| `tests/run-tests.sh` — 125 проверок на заглушках `snap` и `curl` | — |
-| `docs/` — картинки README (исходники SVG и PNG); `tools/render-images.sh` рисует PNG через headless Chrome | — |
+| `snapd-daily-cleaner`: сам скрипт (`auto`, `run`, `check`, `status`) | `/usr/local/sbin/snapd-daily-cleaner` |
+| `snapd-daily-cleaner.service`: от root, `Type=oneshot`, низкий приоритет, песочница systemd | `/etc/systemd/system/` |
+| `snapd-daily-cleaner.timer`: `OnBootSec=15min`, `OnUnitActiveSec=6h` | `/etc/systemd/system/` |
+| `install.sh`: установка, удаление, статус | запускается из `/root/snapd-daily-cleaner` |
+| `deploy.sh`: копирует файлы на машины по ssh и запускает там `install.sh` | – |
+| `tests/run-tests.sh`: 125 проверок на заглушках `snap` и `curl` | – |
+| `docs/`: картинки README (исходники SVG и PNG); `tools/render-images.sh` рисует PNG через headless Chrome | – |
 
 <a id="ru-install"></a>
 ## 🚀 Установка
@@ -327,8 +388,13 @@ snapd-daily-cleaner 1.6.0 · my-pc          (подпись мелким кур�
 
 ```bash
 git clone https://github.com/play4cake/snapd-daily-cleaner && cd snapd-daily-cleaner
-sudo ./install.sh install     # скрипт, служба и таймер; сразу покажет, что будет удалено
-sudo ./install.sh run         # почистить сейчас, не дожидаясь таймера
+sudo ./install.sh install
+```
+
+Команда ставит скрипт, службу и таймер и показывает, что будет удалено. Почистить сейчас, не дожидаясь таймера:
+
+```bash
+sudo ./install.sh run
 ```
 
 На нескольких машинах сразу (вход root по ключу):
@@ -342,11 +408,21 @@ sudo ./install.sh run         # почистить сейчас, не дожид
 ## 🧰 Команды
 
 ```bash
-sudo snapd-daily-cleaner check     # что будет удалено и сколько места освободится, ничего не меняет
-sudo snapd-daily-cleaner run       # почистить сейчас
-sudo snapd-daily-cleaner status    # таймер, последняя чистка, конец журнала
-sudo ./install.sh log              # последние 60 строк журнала
-sudo ./install.sh uninstall        # выключить и удалить (журнал и отметка остаются)
+sudo snapd-daily-cleaner check
+sudo snapd-daily-cleaner run
+sudo snapd-daily-cleaner status
+sudo ./install.sh log
+```
+
+- `check`: что будет удалено и сколько места освободится, ничего не меняет.
+- `run`: почистить сейчас.
+- `status`: таймер, последняя чистка, конец журнала.
+- `log`: последние 60 строк журнала.
+
+Выключить и удалить службу. Журнал и отметка последней чистки остаются:
+
+```bash
+sudo ./install.sh uninstall
 ```
 
 <p align="center"><img src="docs/terminal-status.png" alt="Терминал: systemctl list-timers, snapd-daily-cleaner status с концом журнала и тихий запуск таймера в журнале systemd" width="100%"><br><sub>Таймер, status и тихий запуск</sub></p>
@@ -355,36 +431,46 @@ sudo ./install.sh uninstall        # выключить и удалить (жу�
 ## ✅ Тесты
 
 Настоящий snapd и Telegram не трогаются: `snap` и `curl` подменяются заглушками (`SNAPD_CLEANER_SNAP`,
-`SNAPD_CLEANER_CURL`), файл бота — тестовый, журнал и отметка — во временной папке. CI запускает их и ShellCheck на
+`SNAPD_CLEANER_CURL`), файл бота тестовый, журнал и отметка лежат во временной папке. CI запускает их и ShellCheck на
 каждое изменение.
 
 ```bash
 sudo SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
 ```
 
-Проверяется: подсчёт и `check` без удаления; удаление `disabled` и `disabled,classic`, текущая ревизия цела; срок;
-«занят» и «change in progress» — отложено с кодом 0; ошибка удаления — код 1 без отметки; `snap list` или
-`snap changes` не ответили; нет snap; обрезка журнала; сообщение в Telegram — тихое и громкое, без второго алерта на
-тот же сбой, токен не в командной строке curl; файл бота, доступный на запись всем, чужой, с `$(…)` или с кривым
-токеном; HTML в имени машины; блокировка; журнал-ссылка; очередь Telegram (нет связи → в очередь с правами 700 и без
-токена в файле, следующий запуск отправляет с пометкой «задержано», 400 — не в очередь, 429 — в очередь, 401 —
-громкое ждёт и уходит громким после починки, 400 «chat not found», «thread not found», «upgraded to a supergroup»
-и «not enough rights» — в очередь, токен в пояснении замазан, разметка и `$(` из ответа в журнал не попадают, нет файла бота — очередь ждёт, не больше 20 со старыми выпавшими, чужие
-файлы, `.tmp` и ссылки не трогаются, без связи — одна попытка, `status`); `bash -n` и `systemd-analyze verify`.
+Что проверяется:
+
+- **Чистка:** подсчёт и `check` без удаления; удаление `disabled` и `disabled,classic`, текущая ревизия цела; срок; нет
+  snap.
+- **Сбои:** «занят» и «change in progress» откладываются с кодом 0; ошибка удаления даёт код 1 без отметки; `snap list`
+  или `snap changes` не ответили.
+- **Журнал и блокировка:** обрезка журнала, журнал в виде символической ссылки, один запуск за раз.
+- **Сообщение в Telegram:** тихое и громкое, без второго алерта на тот же сбой, токен не в командной строке curl, HTML в
+  имени машины.
+- **Файл бота:** доступный на запись всем, чужой, с `$(…)` или с неверным токеном.
+- **Очередь без связи:** сообщение ложится в очередь с правами 700 и без токена в файле, попытка одна, следующий запуск
+  отправляет его с пометкой «задержано».
+- **Очередь и ответы Telegram:** 400 в очередь не ставится, 429 ставится, при 401 громкое сообщение ждёт и после починки
+  уходит громким. 400 с «chat not found», «thread not found», «upgraded to a supergroup» или «not enough rights» ставится
+  в очередь.
+- **Что лежит в очереди:** не больше 20 сообщений, самые старые выпадают; чужие файлы, `.tmp` и ссылки не трогаются; без
+  файла бота очередь ждёт; `status` её показывает.
+- **Текст ответа в журнале:** токен замазан, разметка и `$(` туда не попадают.
+- **Синтаксис:** `bash -n` и `systemd-analyze verify`.
 
 <a id="ru-undo"></a>
 ## ↩️ Откат
 
 `sudo ./install.sh uninstall`: таймер выключен, скрипт и юниты удалены. Удалённые ревизии не вернуть, но для отката
 приложения `snap revert` работает на ту старую ревизию, которую snapd создаст при следующем обновлении. Журнал и
-`/var/lib/snapd-daily-cleaner` (отметка, очередь Telegram) остаются — удалите руками, если не нужны.
+`/var/lib/snapd-daily-cleaner` (отметка, очередь Telegram) остаются, удалите их руками, если не нужны.
 
 <a id="ru-safety"></a>
 ## 🔒 Безопасность
 
 - Удаляет только сам snapd (`snap remove --revision`), и только ревизии с пометкой `disabled`.
 - Файл бота читается как текст, не через `source`: каждый ключ проверяется по формату. Файл должен принадлежать root
-  и не быть доступным на запись другим — иначе Telegram пропускается. Токен идёт в curl через stdin, не в командной
+  и не быть доступным на запись другим, иначе Telegram пропускается. Токен идёт в curl через stdin, не в командной
   строке.
 - Служба в песочнице systemd (`NoNewPrivileges`, `ProtectSystem=full`, `PrivateTmp`, `ProtectKernel*` и др.) и пишет
   только свой журнал и `/var/lib/snapd-daily-cleaner`.
