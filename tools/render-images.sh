@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Renders docs/*.svg to PNG with headless Chrome (no network, local fonts only).
-# Usage: tools/render-images.sh   (needs google-chrome or chromium)
+# EN: Renders docs/*.svg to PNG with headless Chrome (no network, local fonts only).
+#   Usage: tools/render-images.sh   (needs google-chrome or chromium)
+# RU: Рисует PNG из docs/*.svg в Chrome без окна (без сети, только местные шрифты).
+#   Запуск: tools/render-images.sh   (нужен google-chrome или chromium)
 set -euo pipefail
 cd "$(dirname "$0")/../docs"
 CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-# Basic password store (no unlock prompts), no first-run dialogs, no scrollbars.
-# Reduced motion: animated SVGs (terminal-run.svg) then show their last frame, and that frame becomes the PNG.
+# EN: Basic password store (no unlock prompts), no first-run dialogs, no scrollbars.
+#   Reduced motion: animated SVGs (terminal-run.svg) then show their last frame, and that frame becomes the PNG.
+# RU: Простое хранилище паролей (без запросов на разблокировку), без окон первого запуска и полос прокрутки.
+#   Reduced motion: анимированные SVG (terminal-run.svg) тогда показывают последний кадр, он и попадает в PNG.
 FLAGS=(--headless=new --disable-gpu --no-first-run --password-store=basic --use-mock-keychain --hide-scrollbars
   --force-prefers-reduced-motion)
 [ -n "${CI:-}" ] && FLAGS+=(--no-sandbox)

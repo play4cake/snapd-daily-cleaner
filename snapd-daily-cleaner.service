@@ -1,5 +1,7 @@
-# Чистка старых ревизий snap (snapd-daily-cleaner). Запускается таймером
-# snapd-daily-cleaner.timer; сама решает, пора ли (раз в 3 дня). Ход и итог: /var/log/snapd-daily-cleaner.log.
+# EN: Cleanup of old snap revisions (snapd-daily-cleaner). Started by snapd-daily-cleaner.timer; it decides itself
+#   whether it is time (once in 3 days). Progress and result: /var/log/snapd-daily-cleaner.log.
+# RU: Чистка старых ревизий snap (snapd-daily-cleaner). Запускается таймером snapd-daily-cleaner.timer; сама решает,
+#   пора ли (раз в 3 дня). Ход и итог: /var/log/snapd-daily-cleaner.log.
 [Unit]
 Description=Чистка старых (отключённых) ревизий snap раз в 3 дня
 After=snapd.service snapd.seeded.service
@@ -8,14 +10,18 @@ ConditionPathIsDirectory=/var/lib/snapd/snaps
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/snapd-daily-cleaner auto
-# Не мешать работе и играм: самый низкий приоритет процессора и диска.
+# EN: Do not get in the way of work and games: the lowest CPU and disk priority.
+# RU: Не мешать работе и играм: самый низкий приоритет процессора и диска.
 Nice=19
 CPUSchedulingPolicy=idle
 IOSchedulingClass=idle
-# Зависший snapd — не навсегда.
+# EN: A hung snapd must not hang forever.
+# RU: Зависший snapd: не навсегда.
 TimeoutStartSec=30min
-# Ужесточение: удаляет ревизии сам snapd (через /run/snapd.socket), скрипту нужны только сокет, curl до Telegram,
-# /var/log и /var/lib/snapd-daily-cleaner. ProtectHome не ставим: snap от root работает с /root/snap.
+# EN: Hardening: snapd itself removes the revisions (through /run/snapd.socket), the script needs only the socket,
+#   curl to Telegram, /var/log and /var/lib/snapd-daily-cleaner. ProtectHome is not set: snap as root uses /root/snap.
+# RU: Ужесточение: удаляет ревизии сам snapd (через /run/snapd.socket), скрипту нужны только сокет, curl до Telegram,
+#   /var/log и /var/lib/snapd-daily-cleaner. ProtectHome не ставим: snap от root работает с /root/snap.
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full

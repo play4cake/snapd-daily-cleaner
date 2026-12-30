@@ -1,94 +1,149 @@
 #!/bin/bash
-# snapd-daily-cleaner — удаляет старые (отключённые, «disabled») ревизии snap, которые копятся после обновлений
-# (snapd-daily-cleaner, ставится командой «install.sh install» в /usr/local/sbin).
+# EN: snapd-daily-cleaner: removes old (disabled) snap revisions that pile up after updates
+#   ("install.sh install" puts it into /usr/local/sbin).
 #
-#   snapd-daily-cleaner auto     если с прошлой удачной чистки прошло ≥ PERIOD_H часов — удалить старые ревизии
-#                                (так его вызывает snapd-daily-cleaner.service по таймеру)
-#   snapd-daily-cleaner run      удалить старые ревизии сейчас, не глядя на срок
-#   snapd-daily-cleaner check    только показать, что будет удалено и сколько места освободится; ничего не менять
-#   snapd-daily-cleaner status   версия, таймер, последняя чистка, конец журнала
-#   snapd-daily-cleaner --version (или version)   напечатать «snapd-daily-cleaner X.Y.Z»
+#     snapd-daily-cleaner auto     if ≥ PERIOD_H hours have passed since the last successful cleanup, remove old revisions
+#                                  (this is how snapd-daily-cleaner.service calls it by the timer)
+#     snapd-daily-cleaner run      remove old revisions now, regardless of the schedule
+#     snapd-daily-cleaner check    only show what would be removed and how much space it frees; change nothing
+#     snapd-daily-cleaner status   version, timer, last cleanup, end of the log
+#     snapd-daily-cleaner --version (or version)   print "snapd-daily-cleaner X.Y.Z"
+# RU: snapd-daily-cleaner: удаляет старые (отключённые, «disabled») ревизии snap, которые копятся после обновлений
+#   (ставится командой «install.sh install» в /usr/local/sbin).
 #
-# 2026-12-24: сделано для домашних десктопов и сервера — старые ревизии копятся после каждого обновления
-# (по 100–300 МБ на приложение), чистка раз в 3 дня с проверкой перед удалением.
-# snapd всегда держит текущую ревизию и ещё одну старую (refresh.retain, минимум 2) — меньше настройкой не сделать,
-# поэтому старые ревизии чистим сами. Удаляются ТОЛЬКО ревизии с пометкой disabled: текущая ревизия, её данные
-# и общие данные (~/snap/<имя>/common — профили и сессии браузеров, Telegram) не трогаются.
-# Если snapd занят (идёт refresh — например, автообновление), чистка откладывается до следующего срабатывания таймера.
-# 2026-12-27 (1.3.0): нет связи с Telegram (домашний ПК без VPN, сбой сети) — сообщение не теряется: ждёт в очереди
-# STATE/tg-queue и уходит при следующем запуске таймера (каждые 6 ч) с пометкой «задержано».
-# 2026-12-27 (1.3.1): 400 «chat not found / thread not found / upgraded to a supergroup» (опечатка в TG_CHAT_ID,
-# бот без прав) — тоже ждёт в очереди, как 401/403/404; раньше такое сообщение пропускалось навсегда.
-# 2026-12-28 (1.5.0: версия и итог в сообщениях): --version / version; первая строка каждого запуска
-# в журнале — «snapd-daily-cleaner 1.5.0: режим»; подпись в Telegram — «snapd-daily-cleaner 1.5.0 · машина»; в сообщении —
-# какие ревизии удалены (имя + ревизия), сколько места, что не удалилось и почему, когда следующая чистка или повтор.
-# 2026-12-28 (1.6.0: строка диска «💾 /  41,2 → 41,5 ГБ свободно · занято 68 %» и полные пути):
-# в сообщении — сколько свободно на разделе с ревизиями до и после, полный путь каждого удалённого файла и номер ревизии.
+#     snapd-daily-cleaner auto     если с прошлой удачной чистки прошло ≥ PERIOD_H часов, удалить старые ревизии
+#                                  (так его вызывает snapd-daily-cleaner.service по таймеру)
+#     snapd-daily-cleaner run      удалить старые ревизии сейчас, не глядя на срок
+#     snapd-daily-cleaner check    только показать, что будет удалено и сколько места освободится; ничего не менять
+#     snapd-daily-cleaner status   версия, таймер, последняя чистка, конец журнала
+#     snapd-daily-cleaner --version (или version)   напечатать «snapd-daily-cleaner X.Y.Z»
+
+# EN: Made for desktops and a server: old revisions pile up after every update (100-300 MB per application),
+#   so there is a cleanup once in 3 days with a check before removal.
+#   snapd always keeps the current revision and one more old one (refresh.retain, minimum 2), a setting cannot make it
+#   less, so we clean old revisions ourselves. ONLY revisions marked disabled are removed: the current revision, its
+#   data and the common data (~/snap/<name>/common: browser profiles and sessions, Telegram) are not touched.
+#   If snapd is busy (a refresh is running, for example an automatic update), the cleanup waits for the next timer run.
+# RU: Сделано для десктопов и сервера: старые ревизии копятся после каждого обновления (по 100-300 МБ
+#   на приложение), поэтому чистка раз в 3 дня с проверкой перед удалением.
+#   snapd всегда держит текущую ревизию и ещё одну старую (refresh.retain, минимум 2), меньше настройкой не сделать,
+#   поэтому старые ревизии чистим сами. Удаляются ТОЛЬКО ревизии с пометкой disabled: текущая ревизия, её данные
+#   и общие данные (~/snap/<имя>/common: профили и сессии браузеров, Telegram) не трогаются.
+#   Если snapd занят (идёт refresh, например автообновление), чистка откладывается до следующего срабатывания таймера.
+# EN: 1.3.0: with no connection to Telegram (a home PC without VPN, a network failure) the message is not lost:
+#   it waits in the queue STATE/tg-queue and goes out on the next timer run (every 6 h) marked as delayed.
+# RU: 1.3.0: нет связи с Telegram (домашний ПК без VPN, сбой сети), сообщение не теряется: ждёт в очереди
+#   STATE/tg-queue и уходит при следующем запуске таймера (каждые 6 ч) с пометкой «задержано».
+# EN: 1.3.1: 400 "chat not found / thread not found / upgraded to a supergroup" (a typo in TG_CHAT_ID, a bot without
+#   rights) also waits in the queue, like 401/403/404; before that such a message was skipped forever.
+# RU: 1.3.1: 400 «chat not found / thread not found / upgraded to a supergroup» (опечатка в TG_CHAT_ID, бот без
+#   прав) тоже ждёт в очереди, как 401/403/404; раньше такое сообщение пропускалось навсегда.
+# EN: 1.5.0: --version / version; the first log line of every run is "snapd-daily-cleaner 1.5.0: mode"; the Telegram
+#   footer is "snapd-daily-cleaner 1.5.0 · machine"; the message says which revisions were removed (name + revision),
+#   how much space, what was not removed and why, when the next cleanup or retry is.
+# RU: 1.5.0: --version / version; первая строка каждого запуска в журнале «snapd-daily-cleaner 1.5.0: режим»; подпись
+#   в Telegram «snapd-daily-cleaner 1.5.0 · машина»; в сообщении: какие ревизии удалены (имя + ревизия),
+#   сколько места, что не удалилось и почему, когда следующая чистка или повтор.
+# EN: 1.6.0: the message shows free space on the partition with the revisions before and after (the "💾" line),
+#   the full path of every removed file and the revision number.
+# RU: 1.6.0: в сообщении: сколько свободно на разделе с ревизиями до и после (строка «💾»),
+#   полный путь каждого удалённого файла и номер ревизии.
 set -uo pipefail
-umask 022   # журнал и файлы состояния — не для записи другими, даже при ручном запуске с umask 000
+# EN: the log and state files are not writable by others, even in a manual run with umask 000
+# RU: журнал и файлы состояния не для записи другими, даже при ручном запуске с umask 000
+umask 022
 
 NAME=snapd-daily-cleaner
-VERSION="1.6.0"   # 2026-12-28 (1.5.0): видна в --version, журнале, status и подписи Telegram; 1.6.0 — диск и пути в сообщении
+# EN: 1.5.0: shown in --version, the log, status and the Telegram footer; 1.6.0: disk and paths in the message
+# RU: 1.5.0: видна в --version, журнале, status и подписи Telegram; 1.6.0: диск и пути в сообщении
+VERSION="1.6.0"
 
-PERIOD_H=${SNAPD_CLEANER_PERIOD_H:-72}           # раз в 3 дня
-[[ $PERIOD_H =~ ^[0-9]+$ ]] || PERIOD_H=72       # только число: значение идёт в (( ))
-TIMER_H=6   # таймер срабатывает каждые 6 ч (OnUnitActiveSec=6h в snapd-daily-cleaner.timer) — так часто и повтор
+PERIOD_H=${SNAPD_CLEANER_PERIOD_H:-72}           # once in 3 days · раз в 3 дня
+[[ $PERIOD_H =~ ^[0-9]+$ ]] || PERIOD_H=72       # a number only: used in (( )) · только число: идёт в (( ))
+# EN: the timer fires every 6 h (OnUnitActiveSec=6h in snapd-daily-cleaner.timer), retries are as frequent
+# RU: таймер срабатывает каждые 6 ч (OnUnitActiveSec=6h в snapd-daily-cleaner.timer), так часто и повтор
+TIMER_H=6
 STATE=${SNAPD_CLEANER_STATE:-/var/lib/snapd-daily-cleaner}
 LOG=${SNAPD_CLEANER_LOG:-/var/log/snapd-daily-cleaner.log}
 SNAPS_DIR=${SNAPD_CLEANER_SNAPS_DIR:-/var/lib/snapd/snaps}
 SNAP=${SNAPD_CLEANER_SNAP:-snap}
 STAMP=$STATE/last-ok
-FAILED=$STATE/failed      # имена, что не удалились в прошлый раз: громкий алерт — один раз на один и тот же сбой
-# Telegram — бот и чат из того же файла, что у container-notify (TG_BOT_TOKEN, TG_CHAT_ID, HOST_LABEL;
-# github.com/play4cake/container-notify). Нет файла — итог только в журнале.
+# EN: names that were not removed last time: a loud alert only once for the same failure
+# RU: имена, что не удалились в прошлый раз: громкий алерт один раз на один и тот же сбой
+FAILED=$STATE/failed
+# EN: Telegram: bot and chat from the same file as container-notify (TG_BOT_TOKEN, TG_CHAT_ID, HOST_LABEL;
+#   github.com/play4cake/container-notify). Without the file the result is only in the log.
+# RU: Telegram: бот и чат из того же файла, что у container-notify (TG_BOT_TOKEN, TG_CHAT_ID, HOST_LABEL;
+#   github.com/play4cake/container-notify). Нет файла: итог только в журнале.
 NOTIFY_ENV=${SNAPD_CLEANER_NOTIFY_ENV:-/etc/container-notify.env}
 CURL=${SNAPD_CLEANER_CURL:-curl}
-# 1.4.0 (2026-12-28): клиент шлюза алертов telegram-visord-notify. Если он стоит (tv-send + файл с ключом машины) —
-# сообщение уходит через него (очередь шлюза, бот машины, подпись «snapd-daily-cleaner · машина» ставит шлюз);
-# нет tv-send или он отказал — напрямую в Telegram, как раньше.
+# EN: 1.4.0: client of the telegram-visord-notify alert gateway. If it is installed (tv-send + a file with the machine
+#   key), the message goes through it (the gateway has the queue, the machine's bot and adds the footer
+#   "snapd-daily-cleaner X.Y.Z · machine"); without tv-send or if it refused, directly to Telegram, as before.
+# RU: 1.4.0: клиент шлюза алертов telegram-visord-notify. Если он стоит (tv-send + файл с ключом машины),
+#   сообщение уходит через него (очередь шлюза, бот машины, подпись «snapd-daily-cleaner X.Y.Z · машина»
+#   ставит шлюз); нет tv-send или он отказал: напрямую в Telegram, как раньше.
 TV_SEND=${SNAPD_CLEANER_TV_SEND:-/usr/local/sbin/tv-send}
 TV_CONF=${SNAPD_CLEANER_TV_CONF:-/etc/telegram-visord.env}
-QUEUE=$STATE/tg-queue     # неотправленные сообщения (файл = готовый текст; имя «время-pid-громко»)
-QUEUE_MAX=20              # больше не храним — старые выпадают
+# EN: unsent messages (a file is the ready text; its name is "time-pid-loud")
+# RU: неотправленные сообщения (файл = готовый текст; имя «время-pid-громко»)
+QUEUE=$STATE/tg-queue
+QUEUE_MAX=20              # keep no more: old ones drop out · больше не храним: старые выпадают
 
-# Вывод snap разбираем в локали C: колонки и фразы ошибок не зависят от языка системы.
+# EN: snap output is parsed in the C locale: columns and error phrases do not depend on the system language.
+# RU: Вывод snap разбираем в локали C: колонки и фразы ошибок не зависят от языка системы.
 snapc() { LC_ALL=C "$SNAP" "$@"; }
 
-# Отключённые ревизии: «имя ревизия» по строке. Колонка Notes — последняя, бывает «disabled» или «disabled,classic».
-# snapd не ответил — код 1 (а не пустой список: иначе чистка засчиталась бы как удачная на 3 дня).
+# EN: Disabled revisions: "name revision" per line. Notes is the last column: "disabled" or "disabled,classic".
+#   If snapd did not answer: code 1 (not an empty list, or the cleanup would count as successful for 3 days).
+# RU: Отключённые ревизии: «имя ревизия» по строке. Колонка Notes последняя, бывает «disabled» или «disabled,classic».
+#   snapd не ответил: код 1 (а не пустой список: иначе чистка засчиталась бы как удачная на 3 дня).
 disabled_revs() {
   local out
   out=$(snapc list --all --color=never --unicode=never 2>&1) || { echo "!!! snap list не ответил: $(tr '\n' ' ' <<<"$out" | cut -c1-200)" >&2; return 1; }
   awk 'NR > 1 && $NF ~ /(^|,)disabled(,|$)/ { print $1, $3 }' <<<"$out"
 }
 
-rev_mb() {   # размер файла ревизии в МБ (0, если файла нет)
+rev_mb() {   # revision file size in MB (0 if no file) · размер файла ревизии в МБ (0, если файла нет)
   local f="$SNAPS_DIR/${1}_${2}.snap"
   [ -f "$f" ] && echo $(( ($(stat -c %s "$f") + 1048575) / 1048576 )) || echo 0
 }
 
-busy() {     # у snapd есть незавершённые изменения (refresh, install…) — 0 = занят
-  # У «snap changes» нет флага --color (с ним — «unknown flag» и код 64: проверено на snapd 2.78).
+# EN: snapd has unfinished changes (refresh, install…): 0 = busy
+# RU: у snapd есть незавершённые изменения (refresh, install…): 0 = занят
+busy() {
+  # EN: "snap changes" has no --color flag (with it: "unknown flag" and code 64, checked on snapd 2.78).
+  # RU: У «snap changes» нет флага --color (с ним «unknown flag» и код 64: проверено на snapd 2.78).
   local out
   if ! out=$(snapc changes 2>&1); then
-    grep -qi 'no changes' <<<"$out" && return 1   # изменений нет вообще
-    return 0                                      # snapd не ответил — считаем занятым, повтор через 6 ч
+    grep -qi 'no changes' <<<"$out" && return 1   # no changes at all · изменений нет вообще
+    # EN: snapd did not answer: treat it as busy, retry in 6 h
+    # RU: snapd не ответил: считаем занятым, повтор через 6 ч
+    return 0
   fi
   awk 'NR > 1 && ($2 == "Do" || $2 == "Doing" || $2 == "Undo" || $2 == "Undoing") { f = 1 } END { exit !f }' <<<"$out"
 }
 
-# --- Telegram: tg_send (как в container-notify), подпись — «snapd-daily-cleaner X.Y.Z · машина» мелким курсивом ----
-env_get() {   # значение ключа из файла бота: без source — файл не выполняется (строки «$(…)» — просто текст)
+# --- Telegram: sending and queue · Telegram: отправка и очередь ---
+# EN: tg_send works as in container-notify, the footer is "snapd-daily-cleaner X.Y.Z · machine" in small italics
+# RU: tg_send как в container-notify, подпись «snapd-daily-cleaner X.Y.Z · машина» мелким курсивом
+# EN: a key value from the bot file: no source, the file is not executed ("$(…)" is just text)
+# RU: значение ключа из файла бота: без source, файл не выполняется (строки «$(…)» это просто текст)
+env_get() {
   sed -n "s/^[[:space:]]*$1=//p" "$NOTIFY_ENV" | tail -n 1 | sed -E "s/^[\"'](.*)[\"'][[:space:]]*$/\1/; s/[[:space:]]+$//"
 }
 
-# замена в кавычках: в bash 5.2+ (patsub_replacement) голый «&» в замене — это найденный текст, «<» стал бы «<lt;»
+# EN: quoted replacement: in bash 5.2+ (patsub_replacement) a bare "&" in it is the matched text, "<" would become "<lt;"
+# RU: замена в кавычках: в bash 5.2+ (patsub_replacement) голый «&» в замене это найденный текст, «<» стал бы «<lt;»
 html() { local t=$1; t="${t//&/"&amp;"}"; t="${t//</"&lt;"}"; t="${t//>/"&gt;"}"; printf '%s' "$t"; }
 
-tg_cfg() {    # прочитать и проверить файл бота → TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_LABEL; 1 — Telegram не настроен
+# EN: read and check the bot file → TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_LABEL; 1: Telegram is not configured
+# RU: прочитать и проверить файл бота → TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_LABEL; 1: Telegram не настроен
+tg_cfg() {
   local mode
   [ -r "$NOTIFY_ENV" ] || { echo "нет $NOTIFY_ENV — итог только в журнале"; return 1; }
-  # файл читает root: владелец root и никто другой не пишет — иначе подпись и токен могли подменить
+  # EN: root reads the file: the owner is root and nobody else can write, or the label and token could be replaced
+  # RU: файл читает root: владелец root и никто другой не пишет, иначе подпись и токен могли подменить
   mode=$(stat -c '%u %a' "$NOTIFY_ENV")
   if [ "${mode% *}" != 0 ] || (( 8#${mode#* } & 8#022 )); then
     echo "$NOTIFY_ENV: владелец не root или файл могут менять другие (нужно root, 600) — Telegram пропущен"; return 1
@@ -101,11 +156,15 @@ tg_cfg() {    # прочитать и проверить файл бота → T
   return 0
 }
 
-tg_post() {   # tg_post <громко 0|1> <готовый HTML> → печатает «код» или «код пояснение» (000 — нет связи); после tg_cfg
+# EN: tg_post <loud 0|1> <ready HTML> → prints "code" or "code description" (000: no connection); after tg_cfg
+# RU: tg_post <громко 0|1> <готовый HTML> → печатает «код» или «код пояснение» (000: нет связи); после tg_cfg
+tg_post() {
   local silent=true out code desc=""
   [ "$1" = 1 ] && silent=false
-  # токен — через -K (stdin), а не в командной строке: в ps его не видно; ошибки curl — не в журнал.
-  # Ответ (JSON Bot API) + перевод строки + код: пояснение нужно, чтобы отличить 400 «chat not found» (1.3.1)
+  # EN: the token goes through -K (stdin), not the command line: ps does not show it; curl errors stay out of the log.
+  #   The reply (Bot API JSON) + newline + code: the description is needed to recognise 400 "chat not found" (1.3.1)
+  # RU: токен через -K (stdin), а не в командной строке: в ps его не видно; ошибки curl не в журнал.
+  #   Ответ (JSON Bot API) + перевод строки + код: пояснение нужно, чтобы отличить 400 «chat not found» (1.3.1)
   out=$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TG_BOT_TOKEN" |
     "$CURL" -sS -K - --max-time 20 -w '\n%{http_code}' \
       --data-urlencode "chat_id=${TG_CHAT_ID}" \
@@ -118,55 +177,76 @@ tg_post() {   # tg_post <громко 0|1> <готовый HTML> → печат�
   printf '%s%s' "$code" "${desc:+ $desc}"
 }
 
-tg_desc() {   # пояснение из ответа Bot API ({"ok":false,…,"description":"…"}) для журнала: только безопасные символы,
-  # похожее на токен — замазано (по образцу hw-error-notify 1.0.2), не длиннее 200
+# EN: description from the Bot API reply ({"ok":false,…,"description":"…"}) for the log: safe characters only,
+#   anything like a token is masked (as in hw-error-notify 1.0.2), at most 200 characters
+# RU: пояснение из ответа Bot API ({"ok":false,…,"description":"…"}) для журнала: только безопасные символы,
+#   похожее на токен замазано (по образцу hw-error-notify 1.0.2), не длиннее 200
+tg_desc() {
   local d
   d=$(printf '%s' "${1:0:65536}" | grep -o '"description":"[^"]*"' | head -n 1 | sed 's/^"description":"//; s/"$//')
   d=$(printf '%s' "$d" | LC_ALL=C tr -cd 'A-Za-z0-9 .,:;()_/-' | sed -E 's/[0-9]+:[A-Za-z0-9_-]{20,}/<токен>/g')
   printf '%s' "${d:0:200}"
 }
 
-# 400, которые на деле про настройку бота, а не про текст сообщения (опечатка в TG_CHAT_ID / TG_THREAD_ID, группа
-# стала супергруппой, у бота нет прав) — такие ждут в очереди, как 401/403/404 (1.3.1, как в hw-error-notify 1.0.2)
+# EN: 400 replies that are really about the bot settings, not the message text (a typo in TG_CHAT_ID / TG_THREAD_ID, the
+#   group became a supergroup, the bot has no rights): they wait in the queue like 401/403/404 (1.3.1, as in
+#   hw-error-notify 1.0.2)
+# RU: 400, которые на деле про настройку бота, а не про текст сообщения (опечатка в TG_CHAT_ID / TG_THREAD_ID, группа
+#   стала супергруппой, у бота нет прав): такие ждут в очереди, как 401/403/404 (1.3.1, как в
+#   hw-error-notify 1.0.2)
 BOT_PROBLEM='chat not found|thread not found|upgraded to a supergroup|bot was (kicked|blocked)|not enough rights|have no rights|not a member'
 
-bot_broken() {   # bot_broken <«код» или «код пояснение»> — настройка бота сломана (токен отозван, бот убран из чата…)
+# EN: bot_broken <"code" or "code description">: the bot settings are broken (token revoked, bot removed from the chat…)
+# RU: bot_broken <«код» или «код пояснение»>: настройка бота сломана (токен отозван, бот убран из чата…)
+bot_broken() {
   local c=${1%% *} d=""
   [[ $1 == *' '* ]] && d=${1#* }
   [[ $c == 401 || $c == 403 || $c == 404 ]] && return 0
   [[ $c == 400 && ${d,,} =~ $BOT_PROBLEM ]]
 }
 
-rejected() {  # Telegram отверг само сообщение (400 — кривой текст, 413 — слишком большое): повтор не поможет
-  # 401/403/404 и 400 про чат/тему/права — не сообщение, а настройка бота: такое ждёт в очереди, пока бота
-  # не починят (2026-12-27, проверка перед публикацией: иначе опечатка в токене или id чата стёрла бы всю очередь)
+# EN: Telegram rejected the message itself (400: malformed text, 413: too large): a retry will not help.
+#   401/403/404 and 400 about chat/topic/rights are the bot settings, not the message: these wait in the queue until
+#   the bot is fixed (otherwise a typo in the token or chat id would wipe the whole queue)
+# RU: Telegram отверг само сообщение (400: кривой текст, 413: слишком большое), повтор не поможет.
+#   401/403/404 и 400 про чат/тему/права это не сообщение, а настройка бота: такое ждёт в очереди, пока бота
+#   не починят (иначе опечатка в токене или id чата стёрла бы всю очередь)
+rejected() {
   local c=${1%% *}
   [[ $c == 400 || $c == 413 ]] && ! bot_broken "$1"
 }
 
-queue_put() { # queue_put <громко 0|1> <готовый HTML>
+# EN: queue_put <loud 0|1> <ready HTML>
+# RU: queue_put <громко 0|1> <готовый HTML>
+queue_put() {
   local f old
   if ! { mkdir -p "$QUEUE" && chmod 700 "$QUEUE"; }; then echo "очередь: не удалось создать $QUEUE"; return 1; fi
   f="$QUEUE/$(date +%s)-$$-$1"
   if ! { printf '%s' "$2" > "$f.tmp" && mv -f "$f.tmp" "$f"; }; then
     rm -f -- "$f.tmp"; echo "очередь: не удалось записать (место на диске?)"; return 1
   fi
-  # не больше QUEUE_MAX: самые старые выпадают (имена начинаются со времени — сортировка по имени = по времени)
+  # EN: at most QUEUE_MAX: the oldest drop out (names start with the time, so sorting by name is sorting by time)
+  # RU: не больше QUEUE_MAX: самые старые выпадают (имена начинаются со времени: сортировка по имени = по времени)
   while read -r old; do rm -f -- "$QUEUE/$old"; done < <(queue_list | head -n -"$QUEUE_MAX")
   echo "Telegram: не отправилось — в очереди ($(queue_list | wc -l)), повтор при следующем запуске (каждые 6 ч)"
 }
 
-queue_list() {   # имена файлов очереди по времени; чужие имена и .tmp не берём
+# EN: queue file names in time order; foreign names and .tmp are not taken
+# RU: имена файлов очереди по времени; чужие имена и .tmp не берём
+queue_list() {
   [ -d "$QUEUE" ] || return 0
   find "$QUEUE" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9]+-[0-9]+-[01]' -printf '%f\n' 2>/dev/null | sort -n
 }
 
-queue_flush() {   # отправить задержанное; при первом же «нет связи» — стоп до следующего запуска
+# EN: send the delayed messages; at the first "no connection" stop until the next run
+# RU: отправить задержанное; при первом же «нет связи» стоп до следующего запуска
+queue_flush() {
   local f left ts loud text code n=0 TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_LABEL
   [ -n "$(queue_list)" ] || return 0
   tg_cfg >/dev/null || { echo "очередь: ждут $(queue_list | wc -l), но Telegram не настроен ($NOTIFY_ENV)"; return 0; }
   while read -r f; do
-    # Telegram пускает в группу ~20 сообщений в минуту — между задержанными пауза
+    # EN: Telegram accepts ~20 messages per minute in a group: pause between the delayed ones
+    # RU: Telegram пускает в группу ~20 сообщений в минуту: между задержанными пауза
     n=$((n + 1)); [ "$n" = 1 ] || sleep "${SNAPD_CLEANER_QUEUE_GAP_S:-1}"
     ts=${f%%-*}; loud=${f##*-}
     text="$(cat -- "$QUEUE/$f")"$'\n'"<i>⏳ задержано: не было связи с Telegram (событие от $(date -d "@$ts" '+%d.%m %H:%M'))</i>"
@@ -187,21 +267,28 @@ queue_flush() {   # отправить задержанное; при перво
   done < <(queue_list)
 }
 
-tg_send() {   # tg_send <громко 0|1> <текст>
+tg_send() {   # tg_send <loud 0|1> <text> · tg_send <громко 0|1> <текст>
   local loud="$1" text="$2" code rc TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_LABEL
   if [ -x "$TV_SEND" ] && [ -s "$TV_CONF" ]; then
-    # tv-send сам держит очередь, если шлюз недоступен: код 0 = отправлено или ждёт у него
-    # 2026-12-28 (1.5.0: версия и итог в сообщениях): служба — «snapd-daily-cleaner X.Y.Z», визор
-    # ставит подпись «snapd-daily-cleaner X.Y.Z · машина». 1.6.0: без -T HARDWARE — темы в визоре выключены, а с 0.4.0
-    # он сам отрезает « X.Y.Z» от имени службы для метрик, шторма и дублей.
+    # EN: tv-send keeps its own queue if the gateway is unavailable: code 0 = sent or waiting there.
+    #   1.5.0: the service is "snapd-daily-cleaner X.Y.Z", the visor adds the footer
+    #   "snapd-daily-cleaner X.Y.Z · machine". 1.6.0: without -T HARDWARE: topics are off in the visor, and since 0.4.0
+    #   it cuts " X.Y.Z" off the service name itself for metrics, storms and duplicates.
+    # RU: tv-send сам держит очередь, если шлюз недоступен: код 0 = отправлено или ждёт у него.
+    #   1.5.0: служба «snapd-daily-cleaner X.Y.Z», визор ставит подпись
+    #   «snapd-daily-cleaner X.Y.Z · машина». 1.6.0: без -T HARDWARE: темы в визоре выключены, а с 0.4.0
+    #   он сам отрезает « X.Y.Z» от имени службы для метрик, шторма и дублей.
     html "$text" | TV_CONF="$TV_CONF" "$TV_SEND" -s "$NAME $VERSION" -l "$([ "$loud" = 1 ] && echo warn || echo info)" >/dev/null 2>&1
     rc=$?
     [ "$rc" = 0 ] && { echo "Telegram: отправлено через шлюз telegram-visord"; return 0; }
     echo "шлюз telegram-visord не принял сообщение (tv-send код $rc) — шлю напрямую"
   fi
   tg_cfg || return 1
-  # 2026-12-28 (1.5.0): подпись как у визора — «snapd-daily-cleaner 1.5.0 · машина» (было «🖥 машина · snapd-daily-cleaner»);
-  # в очереди лежат готовые тексты 1.4.0 со старой подписью — они уходят как есть (queue_flush текст не трогает)
+  # EN: 1.5.0: the footer is like the visor's: "snapd-daily-cleaner 1.5.0 · machine"
+  #   (was "🖥 machine · snapd-daily-cleaner");
+  #   the queue may hold ready 1.4.0 texts with the old footer, they go out as is (queue_flush does not change the text)
+  # RU: 1.5.0: подпись как у визора: «snapd-daily-cleaner 1.5.0 · машина» (было «🖥 машина · snapd-daily-cleaner»);
+  #   в очереди лежат готовые тексты 1.4.0 со старой подписью, они уходят как есть (queue_flush текст не трогает)
   text="$(html "$text")"$'\n\n'"<i>$NAME $VERSION · $(html "${TG_LABEL:-$(hostname -s)}")</i>"
   for _ in 1 2 3; do
     code=$(tg_post "$loud" "$text")
@@ -214,65 +301,87 @@ tg_send() {   # tg_send <громко 0|1> <текст>
   return 1
 }
 
-human_mb() {  # 1955 → «1,9 ГБ», 340 → «340 МБ»
+# EN: 1955 → "1,9 GB", 340 → "340 MB"
+# RU: 1955 → «1,9 ГБ», 340 → «340 МБ»
+human_mb() {
   if (( $1 >= 1024 )); then local t=$(( ($1 * 10 + 512) / 1024 )); echo "$((t / 10)),$((t % 10)) ГБ"; else echo "$1 МБ"; fi
 }
 
-when() { date -d "@$1" '+%d.%m %H:%M'; }   # секунды эпохи → «31.12 05:10»
+when() { date -d "@$1" '+%d.%m %H:%M'; }   # epoch seconds → "31.12 05:10" · секунды эпохи → «31.12 05:10»
 
-# 2026-12-28 (1.5.0: версия и итог в сообщениях): в журнале и сообщении — когда дальше
-next_after_ok() {   # после удачной чистки (отметка last-ok — сейчас): следующая через PERIOD_H ч, по таймеру
+# EN: 1.5.0: the log and the message say when the next run is
+# RU: 1.5.0: в журнале и сообщении: когда дальше
+# EN: after a successful cleanup (the last-ok mark is now): the next one in PERIOD_H h, by the timer
+# RU: после удачной чистки (отметка last-ok: сейчас): следующая через PERIOD_H ч, по таймеру
+next_after_ok() {
   echo "следующая чистка — не раньше чем через ${PERIOD_H} ч ($(when $(( $(date +%s) + PERIOD_H * 3600 ))))"
 }
 retry_msg() { echo "повтор — при следующем запуске таймера (в течение ${TIMER_H} ч)"; }
 
-# 2026-12-28 (1.6.0): место на разделе, где лежат файлы ревизий → «точка-монтирования свободно-в-байтах занято%»
+# EN: 1.6.0: space on the partition with the revision files → "mount-point free-bytes used%"
+# RU: 1.6.0: место на разделе, где лежат файлы ревизий → «точка-монтирования свободно-в-байтах занято%»
 disk_free() { df -P -B1 -- "$SNAPS_DIR" 2>/dev/null | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $6, $4, $5 }'; }
-bytes_h() {   # байты → «41,2 ГБ» / «340 МБ» / «2,9 ТБ» (раздел с ревизиями бывает и на большом RAID)
+# EN: bytes → "41,2 GB" / "340 MB" / "2,9 TB" (the partition with revisions may be on a large RAID)
+# RU: байты → «41,2 ГБ» / «340 МБ» / «2,9 ТБ» (раздел с ревизиями бывает и на большом RAID)
+bytes_h() {
   if (( $1 >= 1099511627776 )); then local t=$(( ($1 * 10 + 549755813888) / 1099511627776 )); echo "$((t / 10)),$((t % 10)) ТБ"
   else human_mb $(( ($1 + 524288) / 1048576 )); fi
 }
 
-revs_files() {  # строки «имя ревизия МБ» → « • discord_327.snap — 160 МБ (ревизия 327)», не больше 6, дальше «…и ещё»
+# EN: lines "name revision MB" → " • discord_327.snap — 160 MB (revision 327)", at most 6, then "…and N more"
+# RU: строки «имя ревизия МБ» → « • discord_327.snap — 160 МБ (ревизия 327)», не больше 6, дальше «…и ещё»
+revs_files() {
   awk -v max=6 'NF { n++; if (n <= max) printf " • %s_%s.snap — %s (ревизия %s)\n", $1, $2, h($3), $2; else { rn++; rm += $3 } }
     END { if (rn) printf " …и ещё %d — %s\n", rn, h(rm) }
     function h(m,  t) { if (m >= 1024) { t = int((m * 10 + 512) / 1024); return int(t / 10) "," (t % 10) " ГБ" } return m " МБ" }'
 }
 
-revs_join() {  # строки «имя ревизия» → «firefox 7500, code 205»
+# EN: lines "name revision" → "firefox 7500, code 205"
+# RU: строки «имя ревизия» → «firefox 7500, code 205»
+revs_join() {
   awk 'NF { printf "%s%s %s", (n++ ? ", " : ""), $1, $2 } END { if (n) print "" }'
 }
 
-why() {       # почему snap не удалил ревизию — для сообщения: одна строка, только ASCII (вывод snap в локали C),
-  # без «error:», не длиннее 150 (обрезка по байтам безопасна — многобайтных символов не осталось)
+# EN: why snap did not remove a revision, for the message: one line, ASCII only (snap output in the C locale),
+#   without "error:", at most 150 (cutting by bytes is safe: no multibyte characters are left)
+# RU: почему snap не удалил ревизию, для сообщения: одна строка, только ASCII (вывод snap в локали C),
+#   без «error:», не длиннее 150 (обрезка по байтам безопасна: многобайтных символов не осталось)
+why() {
   local w
   w=$(printf '%s' "$1" | LC_ALL=C tr '\n\t' '  ' | LC_ALL=C tr -cd ' -~' | sed -E 's/^ *error: *//; s/ +/ /g; s/ $//' | cut -c1-150)
   printf '%s' "${w:-snap не объяснил причину}"
 }
 
-# notify <удалено> <МБ> <удалённые: строки «имя ревизия МБ»> <не удалились: имена через запятую — для сравнения с
-#        прошлым разом> <не удалились: строки «имя ревизия — почему»> <отложены: строки «имя ревизия»> <когда дальше>
-#        <место до чистки: вывод disk_free> <0 — дальше по сроку, иначе — повтор>
+# EN: notify <removed> <MB> <removed: lines "name revision MB"> <not removed: names separated by commas, to compare
+#        with the last time> <not removed: lines "name revision — why"> <postponed: lines "name revision">
+#        <what is next> <space before the cleanup: disk_free output> <0: next by schedule, otherwise a retry>
+# RU: notify <удалено> <МБ> <удалённые: строки «имя ревизия МБ»> <не удалились: имена через запятую, для сравнения
+#        с прошлым разом> <не удалились: строки «имя ревизия — почему»> <отложены: строки «имя ревизия»>
+#        <когда дальше> <место до чистки: вывод disk_free> <0: дальше по сроку, иначе повтор>
 notify() {
   local n=$1 mb=$2 removed=$3 failed=$4 failinfo=$5 deferred=$6 next=$7 before=$8 retry=$9
   local head msg loud=0 prev="" k=0 d=0 total after mnt after_b after_p before_b
   [ -f "$FAILED" ] && prev=$(cat "$FAILED")
   if [ -n "$failed" ]; then
     printf '%s\n' "$failed" > "$FAILED"
-    # тот же сбой, что и в прошлый раз (повтор каждые 6 ч) — громкий алерт уже был: без звука или молча
+    # EN: the same failure as last time (retried every 6 h), the loud alert has been sent already: silent message or none
+    # RU: тот же сбой, что и в прошлый раз (повтор каждые 6 ч), громкий алерт уже был: без звука или молча
     if [ "$failed" = "$prev" ]; then
       [ "$n" -gt 0 ] || { echo "тот же сбой, что и в прошлый раз ($failed) — алерт уже был"; return 0; }
     else loud=1; fi
   else
     rm -f "$FAILED"
   fi
-  # сообщение — только если что-то удалено или что-то сломалось; «нечего» и «отложено» — молча
+  # EN: a message only if something was removed or broke; "nothing to do" and "postponed" stay silent
+  # RU: сообщение только если что-то удалено или что-то сломалось; «нечего» и «отложено» молча
   [ "$n" -gt 0 ] || [ -n "$failed" ] || return 0
   [ -n "$failinfo" ] && k=$(grep -c . <<<"$failinfo")
   [ -n "$deferred" ] && d=$(grep -c . <<<"$deferred")
-  # 2026-12-28 (1.6.0: строка диска и полные пути): заголовок — что и сколько;
-  # строка диска «💾 /  41,2 → 41,5 ГБ свободно · занято 68 %»; папка и файлы «имя_ревизия.snap — МБ (ревизия N)»;
-  # что не удалилось и почему (до 3), что отложено, когда дальше
+  # EN: 1.6.0: the title says what and how much; the disk line "💾" (free before → after, used %); the folder
+  #   and files "name_revision.snap — MB (revision N)"; what was not removed and why (up to 3), what is
+  #   postponed, next step
+  # RU: 1.6.0: заголовок: что и сколько; строка диска «💾» (свободно до → после, занято %); папка и
+  #   файлы «имя_ревизия.snap — МБ (ревизия N)»; что не удалилось и почему (до 3), что отложено, когда дальше
   if [ -n "$failed" ]; then
     total=$((n + k + d))
     head="⚠️ snap · удалено $n из $total · освобождено $(human_mb "$mb")"
@@ -296,7 +405,8 @@ notify() {
     msg+=$'\n'"🗑 из $SNAPS_DIR/:"$'\n'"$(revs_files <<<"$removed")"
   fi
   if [ "$k" -gt 0 ]; then
-    # строки «имя ревизия — почему» → «❌ имя_ревизия.snap (ревизия N) — почему»
+    # EN: lines "name revision — why" → "❌ name_revision.snap (revision N) — why"
+    # RU: строки «имя ревизия — почему» → «❌ имя_ревизия.snap (ревизия N) — почему»
     msg+=$'\n'"$(grep . <<<"$failinfo" | head -n 3 | sed -E 's/^([^ ]+) ([^ ]+) — /❌ не удалилась: \1_\2.snap (ревизия \2) — /')"
     [ "$k" -gt 3 ] && msg+=$'\n'"…и ещё $((k - 3)) — см. журнал"
   fi
@@ -318,18 +428,21 @@ check() {
   echo "старых ревизий: $n, освободится ~$mb МБ"
 }
 
-clean() {   # 0 — готово (или нечего), 1 — какие-то ревизии не удалились или snapd не ответил, 3 — snapd занят, отложено
+# EN: 0: done (or nothing to do), 1: some revisions were not removed or snapd did not answer, 3: snapd busy, postponed
+# RU: 0: готово (или нечего), 1: какие-то ревизии не удалились или snapd не ответил, 3: snapd занят, отложено
+clean() {
   echo "=== $(date '+%F %T') чистка старых ревизий snap"
   local list n=0 fail=0 mb=0 name rev s out removed="" failed="" failinfo="" deferred="" next before
   if busy; then
-    # 1.5.0: что ждёт и когда повтор (snapd не отвечает и на «snap list» — без списка)
+    # EN: 1.5.0: what is waiting and when the retry is (if snapd does not answer "snap list" either, without the list)
+    # RU: 1.5.0: что ждёт и когда повтор (snapd не отвечает и на «snap list»: без списка)
     list=$(disabled_revs 2>/dev/null | revs_join)
     echo "snapd занят (идёт обновление или не отвечает) — отложено${list:+: $list}; $(retry_msg)"
     return 3
   fi
   list=$(disabled_revs) || { retry_msg; return 1; }
   if [ -z "$list" ]; then echo "старых ревизий нет; $(next_after_ok)"; rm -f "$FAILED"; return 0; fi
-  before=$(disk_free)   # 1.6.0: для строки «💾 /  41,2 → 41,5 ГБ свободно» в сообщении
+  before=$(disk_free)   # 1.6.0: for the "💾" line in the message · для строки «💾» в сообщении
   while read -r name rev; do
     s=$(rev_mb "$name" "$rev")
     if out=$(snapc remove "$name" --revision="$rev" 2>&1 </dev/null); then
@@ -351,34 +464,44 @@ clean() {   # 0 — готово (или нечего), 1 — какие-то р
   return "$fail"
 }
 
-work() {   # $1 = auto|run
-  queue_flush   # задержанные сообщения — при каждом запуске таймера, даже если чистка ещё не нужна
+work() {   # mode: $1 = auto|run · режим: $1 = auto|run
+  # EN: delayed messages: on every timer run, even if it is not time for a cleanup yet
+  # RU: задержанные сообщения: при каждом запуске таймера, даже если чистка ещё не нужна
+  queue_flush
   if ! command -v "$SNAP" >/dev/null 2>&1; then echo "snap не установлен — делать нечего"; return 0; fi
   if [ "$1" = auto ] && [ -f "$STAMP" ]; then
     local age=$(( $(date +%s) - $(stat -c %Y "$STAMP") ))
-    # минус 10 минут: таймер с RandomizedDelaySec не должен пропускать срок из-за пары минут
+    # EN: minus 10 minutes: a timer with RandomizedDelaySec must not miss the date because of a couple of minutes
+    # RU: минус 10 минут: таймер с RandomizedDelaySec не должен пропускать срок из-за пары минут
     (( age < PERIOD_H * 3600 - 600 )) && return 0
   fi
   clean; local rc=$?
   if [ "$rc" = 0 ]; then touch "$STAMP"; fi
-  # «отложено» (3) — не ошибка: служба не падает, следующий запуск таймера попробует снова
+  # EN: "postponed" (3) is not an error: the service does not fail, the next timer run will try again
+  # RU: «отложено» (3) не ошибка: служба не падает, следующий запуск таймера попробует снова
   [ "$rc" = 3 ] && return 0
   return "$rc"
 }
 
-logged() {   # $1 = auto|run
+logged() {   # mode: $1 = auto|run · режим: $1 = auto|run
   local hdr out rc last
-  # 2026-12-28 (1.5.0: версия и итог в сообщениях): первая строка каждого запуска — версия и режим
+  # EN: 1.5.0: the first line of every run is the version and the mode
+  # RU: 1.5.0: первая строка каждого запуска: версия и режим
   if [ "$1" = auto ]; then hdr="$NAME $VERSION: auto — по таймеру, чистка раз в ${PERIOD_H} ч"
   else hdr="$NAME $VERSION: run — чистка сейчас, не глядя на срок"; fi
   hdr+=" ($(date '+%F %T'))"
-  [ -d "$STATE" ] || mkdir -m 755 "$STATE"   # родитель (/var/lib) есть всегда
-  # один запуск за раз: ручной «run» и таймер не удаляют одну ревизию дважды
+  [ -d "$STATE" ] || mkdir -m 755 "$STATE"   # the parent (/var/lib) always exists · родитель (/var/lib) есть всегда
+  # EN: one run at a time: a manual "run" and the timer do not remove the same revision twice
+  # RU: один запуск за раз: ручной «run» и таймер не удаляют одну ревизию дважды
   exec 9>"$STATE/lock"
   flock -n 9 || { echo "$hdr"; echo "уже идёт другая чистка — выход"; return 0; }
-  # журнал — обычный файл, не ссылка (в /var/log пишет и группа syslog: ссылка увела бы запись root в чужой файл)
+  # EN: the log is a regular file, not a link (the syslog group can write to /var/log too: a link would send root's
+  #   writes to someone else's file)
+  # RU: журнал: обычный файл, не ссылка (в /var/log пишет и группа syslog: ссылка увела бы запись root
+  #   в чужой файл)
   [ -L "$LOG" ] && { echo "$hdr"; echo "$LOG — символическая ссылка, отказ" >&2; return 1; }
-  # свой журнал: оставлять последние ~500 строк; временный файл — через mktemp, не предсказуемое имя
+  # EN: own log: keep the last ~500 lines; the temporary file is made by mktemp, not with a predictable name
+  # RU: свой журнал: оставлять последние ~500 строк; временный файл через mktemp, не предсказуемое имя
   if [ -f "$LOG" ] && [ "$(wc -l < "$LOG")" -gt 800 ]; then
     local tmp
     tmp=$(mktemp "$LOG.XXXXXX") && tail -n 500 "$LOG" > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$LOG"
@@ -387,15 +510,18 @@ logged() {   # $1 = auto|run
   if [ -n "$out" ]; then
     printf '%s\n%s\n' "$hdr" "$out" | tee -a "$LOG"
   else
-    # тихий выход (срок не подошёл): строка только в журнал systemd (stdout службы), не в файл — иначе каждые 6 ч
-    # по строке вытесняли бы из «status» (конец журнала) итог последней чистки
+    # EN: quiet exit (not time yet): the line goes only to the systemd journal (service stdout), not to the file, or
+    #   a line every 6 h would push the result of the last cleanup out of "status" (the end of the log)
+    # RU: тихий выход (срок не подошёл): строка только в журнал systemd (stdout службы), не в файл, иначе каждые 6 ч
+    #   по строке вытесняли бы из «status» (конец журнала) итог последней чистки
     last=$(stat -c %Y "$STAMP" 2>/dev/null || date +%s)
     echo "$hdr — срок не подошёл: последняя чистка $(when "$last"), следующая не раньше $(when $(( last + PERIOD_H * 3600 - 600 )))"
   fi
   return "$rc"
 }
 
-# --version / version — без root (2026-12-28, 1.5.0)
+# EN: --version / version work without root (1.5.0)
+# RU: --version / version без root (1.5.0)
 case ${1:-} in --version|version) echo "$NAME $VERSION"; exit 0 ;; esac
 
 [ "$(id -u)" = 0 ] || [ "${1:-}" = status ] || [ "${1:-}" = check ] || { echo "нужен root" >&2; exit 1; }
@@ -407,7 +533,8 @@ check)
   echo "$NAME $VERSION: check — только показ, ничего не удаляется"
   command -v "$SNAP" >/dev/null 2>&1 || { echo "snap не установлен"; exit 0; }
   check || exit 1
-  # if, а не «busy && echo»: иначе check кончался кодом 1, когда snapd НЕ занят (install.sh падал, 2026-12-24)
+  # EN: if, not "busy && echo": otherwise check ended with code 1 when snapd is NOT busy (install.sh failed)
+  # RU: if, а не «busy && echo»: иначе check кончался кодом 1, когда snapd НЕ занят (install.sh падал)
   if busy; then echo "сейчас snapd занят — чистка подождёт"; fi
   ;;
 status)
@@ -420,7 +547,8 @@ status)
   [ -f "$LOG" ] && { echo "--- конец $LOG"; tail -n 12 "$LOG"; } || echo "журнала ещё нет"
   ;;
 *)
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) l=RU ;; *) l=EN ;; esac
+  awk -v l="$l:" 'NR > 1 && !/^#/ {exit} /^# (EN|RU): / {on = $2 == l; sub(/(EN|RU): /, "")} on {sub(/^# ?/, ""); print}' "$0"
   exit 2
   ;;
 esac

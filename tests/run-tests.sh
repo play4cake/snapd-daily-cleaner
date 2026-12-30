@@ -1,13 +1,19 @@
 #!/bin/bash
-# shellcheck disable=SC2015  # «условие && ok … || bad …»: ok всегда успешна, это не if-then-else
-# tests/run-tests.sh — проверка snapd-daily-cleaner на заглушке snap (настоящий snapd не трогается).
-# Запуск — от root (заглушки, настоящий snapd и Telegram не трогаются); временная папка — SNAPD_CLEANER_TEST_TMP:
-#   SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
-# или без sudo — root только в своём пространстве имён (uid 65534 для теста 22 — из /etc/subuid; 2026-12-28):
-#   SNAPD_CLEANER_TEST_TMP=/var/tmp unshare --map-root-user --map-auto bash tests/run-tests.sh
+# shellcheck disable=SC2015  # "… && ok || bad": ok always succeeds · ok всегда успешна, это не if-then-else
+# EN: tests/run-tests.sh: tests of snapd-daily-cleaner with a fake snap (the real snapd is not touched).
+#   Run as root (stubs, the real snapd and Telegram are not touched); the temporary folder is SNAPD_CLEANER_TEST_TMP:
+#     SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
+#   or without sudo, root only in its own namespace (uid 65534 for test 22 comes from /etc/subuid):
+#     SNAPD_CLEANER_TEST_TMP=/var/tmp unshare --map-root-user --map-auto bash tests/run-tests.sh
+# RU: tests/run-tests.sh: проверка snapd-daily-cleaner на заглушке snap (настоящий snapd не трогается).
+#   Запуск от root (заглушки, настоящий snapd и Telegram не трогаются); временная папка SNAPD_CLEANER_TEST_TMP:
+#     SNAPD_CLEANER_TEST_TMP=/var/tmp bash tests/run-tests.sh
+#   или без sudo, root только в своём пространстве имён (uid 65534 для теста 22 из /etc/subuid):
+#     SNAPD_CLEANER_TEST_TMP=/var/tmp unshare --map-root-user --map-auto bash tests/run-tests.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-# mktemp не удался → T пустой → заглушки легли бы в /bin/snap и /bin/curl (тесты — от root): сразу выход
+# EN: if mktemp fails, T is empty and the stubs would go to /bin/snap and /bin/curl (tests run as root): exit at once
+# RU: mktemp не удался → T пустой → заглушки легли бы в /bin/snap и /bin/curl (тесты от root): сразу выход
 T=$(mktemp -d "${SNAPD_CLEANER_TEST_TMP:-${TMPDIR:-/tmp}}/sdc.XXXXXX") || { echo "mktemp не удался" >&2; exit 1; }
 [ -n "$T" ] && [ -d "$T" ] || { echo "нет временной папки" >&2; exit 1; }
 trap 'rm -rf "$T"' EXIT
@@ -15,7 +21,8 @@ pass=0; fail=0
 ok()  { echo "  ок: $1"; pass=$((pass + 1)); }
 bad() { echo "  НЕ ОК: $1"; fail=$((fail + 1)); }
 
-# заглушка snap: list/changes из файлов, remove пишет вызов и падает для имён из $T/stub/fail
+# EN: snap stub: list/changes from files, remove records the call and fails for names from $T/stub/fail
+# RU: заглушка snap: list/changes из файлов, remove пишет вызов и падает для имён из $T/stub/fail
 mkdir -p "$T/bin" "$T/stub" "$T/snaps"
 cat > "$T/bin/snap" <<'EOF'
 #!/bin/bash
@@ -24,7 +31,9 @@ case $1 in
 list)
   if [ -f "$S/list-fail" ]; then echo "error: cannot communicate with server: connection refused" >&2; exit 1; fi
   cat "$S/list" ;;
-changes)   # флаги не разбираем: настоящий snap на --color падает (проверяется тестом 18 по вызовам)
+# EN: flags are not parsed: the real snap fails on --color (test 18 checks it by the calls)
+# RU: флаги не разбираем: настоящий snap на --color падает (проверяется тестом 18 по вызовам)
+changes)
   echo "changes $*" >> "$S/changes-calls"
   if [ -f "$S/changes-fail" ]; then echo "error: cannot communicate with server: connection refused" >&2; exit 1; fi
   if [ -f "$S/changes" ]; then cat "$S/changes"; else echo "no changes found" >&2; exit 1; fi ;;
@@ -33,14 +42,19 @@ remove)
   if grep -qx "$2" "$S/fail" 2>/dev/null; then echo "error: cannot remove \"$2\": boom" >&2; exit 1; fi
   if grep -qx "$2" "$S/busy" 2>/dev/null; then echo "error: snap \"$2\" has \"refresh-snap\" change in progress" >&2; exit 1; fi
   rev=${3#--revision=}; rm -f "$SNAPS/${2}_${rev}.snap"
-  # убрать строку ревизии из списка
+  # EN: remove the revision line from the list
+  # RU: убрать строку ревизии из списка
   awk -v n="$2" -v r="$rev" '!($1 == n && $3 == r)' "$S/list" > "$S/list.new" && mv "$S/list.new" "$S/list"
   ;;
 esac
 EOF
 chmod +x "$T/bin/snap"
-# заглушка curl: аргументы и конфиг (stdin, там URL с токеном) — в файлы, ответ 200 (или $STUB/curl-code);
-# $STUB/curl-body — тело ответа Bot API: печатается до кода через перевод строки, как у -w '\n%{http_code}'
+# EN: curl stub: arguments and config (stdin, it has the URL with the token) go to files, the reply is 200
+#   (or $STUB/curl-code); $STUB/curl-body is the Bot API reply body: printed before the code with a newline,
+#   as with -w '\n%{http_code}'
+# RU: заглушка curl: аргументы и конфиг (stdin, там URL с токеном) в файлы, ответ 200
+#   (или $STUB/curl-code); $STUB/curl-body: тело ответа Bot API, печатается до кода через перевод строки,
+#   как у -w '\n%{http_code}'
 cat > "$T/bin/curl" <<'EOF'
 #!/bin/bash
 { printf '%s\n' "$@"; echo "----"; } >> "$STUB/curl-args"
@@ -51,13 +65,17 @@ EOF
 chmod +x "$T/bin/curl"
 export STUB=$T/stub SNAPS=$T/snaps
 export SNAPD_CLEANER_SNAP=$T/bin/snap SNAPD_CLEANER_STATE=$T/state SNAPD_CLEANER_LOG=$T/log SNAPD_CLEANER_SNAPS_DIR=$T/snaps
-# Telegram в тестах — только заглушка: настоящий /etc/container-notify.env на машине не читается никогда
+# EN: Telegram in tests is only a stub: the real /etc/container-notify.env of the machine is never read
+# RU: Telegram в тестах только заглушка: настоящий /etc/container-notify.env на машине не читается никогда
 export SNAPD_CLEANER_CURL=$T/bin/curl SNAPD_CLEANER_NOTIFY_ENV=$T/none SNAPD_CLEANER_TG_RETRY_S=0 SNAPD_CLEANER_QUEUE_GAP_S=0
-# 1.4.0: настоящий клиент шлюза (tv-send) на машине с тестами не вызывается никогда — только заглушка в тесте 30
+# EN: 1.4.0: the real gateway client (tv-send) of the test machine is never called, only the stub in test 30
+# RU: 1.4.0: настоящий клиент шлюза (tv-send) на машине с тестами не вызывается никогда, только заглушка в тесте 30
 export SNAPD_CLEANER_TV_SEND=$T/none SNAPD_CLEANER_TV_CONF=$T/none
 C=$HERE/snapd-daily-cleaner
-V=$(sed -n 's/^VERSION="\([0-9.]*\)".*/\1/p' "$C")   # 1.5.0: версия из самого скрипта — тесты не правятся при каждом выпуске
-SIG="<i>snapd-daily-cleaner $V · test-pc</i>"           # подпись прямого пути (1.5.0)
+# EN: 1.5.0: the version comes from the script itself, so tests are not edited for every release
+# RU: 1.5.0: версия из самого скрипта, тесты не правятся при каждом выпуске
+V=$(sed -n 's/^VERSION="\([0-9.]*\)".*/\1/p' "$C")
+SIG="<i>snapd-daily-cleaner $V · test-pc</i>"           # direct path footer (1.5.0) · подпись прямого пути (1.5.0)
 reset() {
   rm -rf "$T/state" "$T/log" "$STUB"/{calls,fail,busy,changes,changes-fail,changes-calls,list-fail,curl-args,curl-cfg,curl-code,curl-body} "$T/pwned" "$T/snaps"/* "$T/notify.env"
   cat > "$STUB/list" <<'EOF'
@@ -68,8 +86,8 @@ firefox           145.0    7500  latest/stable  mozilla✓    disabled
 code              1.107    210   latest/stable  vscode✓     classic
 code              1.106    205   latest/stable  vscode✓     disabled,classic
 EOF
-  head -c 3145728 /dev/zero > "$T/snaps/firefox_7500.snap"   # 3 МБ
-  head -c 1048577 /dev/zero > "$T/snaps/code_205.snap"       # чуть больше 1 МБ → 2 МБ
+  head -c 3145728 /dev/zero > "$T/snaps/firefox_7500.snap"   # 3 MB · 3 МБ
+  head -c 1048577 /dev/zero > "$T/snaps/code_205.snap"       # a bit over 1 MB → 2 MB · чуть больше 1 МБ → 2 МБ
 }
 
 echo "1) check: показывает 2 ревизии и ~5 МБ, ничего не удаляет"
@@ -128,9 +146,11 @@ echo "10) журнал обрезается до 500 строк, если ста
 reset; seq 1 900 > "$T/log"; "$C" run >/dev/null
 n=$(wc -l < "$T/log"); [ "$n" -gt 500 ] && [ "$n" -lt 520 ] && ok "обрезан ($n строк)" || bad "строк: $n"
 
-tg_env() {   # тестовый файл бота (как /etc/container-notify.env)
+tg_env() {   # test bot file (like /etc/container-notify.env) · тестовый файл бота (как /etc/container-notify.env)
   printf 'TG_BOT_TOKEN=123456:TESTTOKENxyz\nTG_CHAT_ID=-100777\nHOST_LABEL=test-pc\n' > "$T/notify.env"
-  chmod 600 "$T/notify.env"   # как настоящий файл; без chmod папка с ACL other::rwx дала бы 666
+  # EN: like the real file; without chmod a folder with ACL other::rwx would give 666
+  # RU: как настоящий файл; без chmod папка с ACL other::rwx дала бы 666
+  chmod 600 "$T/notify.env"
   export SNAPD_CLEANER_NOTIFY_ENV=$T/notify.env
 }
 
@@ -202,15 +222,17 @@ reset; tg_env; chmod 666 "$T/notify.env"; "$C" run >/dev/null; rc=$?
 reset; tg_env
 if chown 65534 "$T/notify.env" 2>/dev/null; then "$C" run >/dev/null
 else
-  # 2026-12-28: без sudo (unshare) chown запрещён — Ubuntu (AppArmor) не даёт CAP_CHOWN в пространстве имён
-  # пользователя; файл настоящего root там виден как 65534 — тот же случай «владелец не root»
+  # EN: without sudo (unshare) chown is forbidden: Ubuntu (AppArmor) gives no CAP_CHOWN in a user namespace;
+  #   a file of the real root looks like 65534 there, which is the same "owner is not root" case
+  # RU: без sudo (unshare) chown запрещён: Ubuntu (AppArmor) не даёт CAP_CHOWN в пространстве имён
+  #   пользователя; файл настоящего root там виден как 65534, тот же случай «владелец не root»
   SNAPD_CLEANER_NOTIFY_ENV=/etc/hostname "$C" run >/dev/null
 fi
 [ ! -f "$STUB/curl-args" ] && grep -q 'владелец не root' "$T/log" && ok "не root — пропущен" || bad "отправил при чужом владельце"
 
 echo "23) файл бота не выполняется; HOST_LABEL экранируется; кривой токен — пропуск"
 reset; tg_env
-# shellcheck disable=SC2016  # $(…) в одинарных кавычках нарочно: строка должна попасть в файл как есть
+# shellcheck disable=SC2016  # $(…) in single quotes on purpose: goes to the file as is · нарочно: в файл как есть
 printf 'HOST_LABEL=$(touch %s/pwned)<b>x</b>\n' "$T" >> "$T/notify.env"
 "$C" run >/dev/null
 [ ! -e "$T/pwned" ] && ok "\$(…) не выполнен" || bad "файл бота выполнился"
@@ -233,7 +255,8 @@ echo "26) нет связи с Telegram (код 000) — сообщение в �
 reset; tg_env; printf 000 > "$STUB/curl-code"; "$C" run >/dev/null; rc=$?
 q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
 [ $rc = 0 ] && [ "$q" = 1 ] && grep -q 'в очереди (1)' "$T/log" && ok "в очереди" || bad "rc=$rc в очереди: $q"
-# последние 3 цифры: setgid у временной папки (наследуется) не про доступ других
+# EN: the last 3 digits: setgid of the temporary folder (inherited) is not about access for others
+# RU: последние 3 цифры: setgid у временной папки (наследуется) не про доступ других
 perm=$(stat -c %a "$T/state/tg-queue" 2>/dev/null); [ "${perm: -3}" = 700 ] && ok "папка очереди 700" || bad "права очереди: $perm"
 ! grep -rq TESTTOKEN "$T/state/tg-queue" && ok "токена в очереди нет" || bad "токен в файле очереди"
 
@@ -256,10 +279,13 @@ echo "28a) бот сломан (401 — токен отозван/опечатк
 reset; tg_env; echo firefox > "$STUB/fail"; printf 401 > "$STUB/curl-code"; "$C" run >/dev/null
 q=$(find "$T/state/tg-queue" -type f -name '*-1' 2>/dev/null | wc -l)
 [ "$q" = 1 ] && [ "$(grep -c '^----$' "$STUB/curl-args")" = 1 ] && grep -q 'не принимает бота' "$T/log" && ok "401 — в очередь (громкое), без 3 попыток" || bad "громких в очереди: $q"
-# отметка «чистка была» — следующие запуски таймера только разбирают очередь
-rm -f "$STUB/curl-args" "$STUB/calls" "$STUB/fail"; touch "$T/state/last-ok"; "$C" auto >/dev/null   # всё ещё 401
+# EN: the "cleanup was done" mark: the next timer runs only work through the queue
+# RU: отметка «чистка была»: следующие запуски таймера только разбирают очередь
+# EN: still 401
+# RU: всё ещё 401
+rm -f "$STUB/curl-args" "$STUB/calls" "$STUB/fail"; touch "$T/state/last-ok"; "$C" auto >/dev/null
 [ "$(find "$T/state/tg-queue" -type f | wc -l)" = 1 ] && grep -q 'очередь: Telegram не принимает бота' "$T/log" && ok "401 при разборе — очередь цела" || bad "очередь стёрта"
-rm -f "$STUB/curl-code" "$STUB/curl-args"; "$C" auto >/dev/null             # бота починили
+rm -f "$STUB/curl-code" "$STUB/curl-args"; "$C" auto >/dev/null             # the bot is fixed · бота починили
 [ "$(find "$T/state/tg-queue" -type f | wc -l)" = 0 ] && grep -q 'disable_notification=false' "$STUB/curl-args" && ok "отправлено громко" || bad "громкость: $(grep disable_notification "$STUB/curl-args")"
 reset; mkdir -p "$T/state/tg-queue"; chmod 700 "$T/state/tg-queue"; printf x > "$T/state/tg-queue/1000-1-0"; "$C" auto >/dev/null
 grep -q 'Telegram не настроен' "$T/log" && [ -f "$T/state/tg-queue/1000-1-0" ] && ok "нет файла бота — очередь ждёт, строка в журнале" || bad "без файла бота"
@@ -269,7 +295,7 @@ reset; tg_env; printf 400 > "$STUB/curl-code"
 printf '{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}' > "$STUB/curl-body"; "$C" run >/dev/null
 q=$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)
 [ "$q" = 1 ] && [ "$(grep -c '^----$' "$STUB/curl-args")" = 1 ] && grep -q 'не принимает бота (HTTP 400 Bad Request: chat not found' "$T/log" && ok "chat not found — в очередь" || bad "chat not found: в очереди $q, $(tail -n 2 "$T/log")"
-rm -f "$STUB/curl-args"; touch "$T/state/last-ok"; "$C" auto >/dev/null   # всё ещё chat not found
+rm -f "$STUB/curl-args"; touch "$T/state/last-ok"; "$C" auto >/dev/null  # still chat not found · всё ещё chat not found
 [ "$(find "$T/state/tg-queue" -type f | wc -l)" = 1 ] && grep -q 'очередь: Telegram не принимает бота' "$T/log" && ok "chat not found при разборе — очередь цела" || bad "очередь стёрта"
 for d in 'Bad Request: message thread not found' 'Bad Request: group chat was upgraded to a supergroup chat' 'Bad Request: not enough rights to send text messages to the chat'; do
   reset; tg_env; printf 400 > "$STUB/curl-code"; printf '{"ok":false,"error_code":400,"description":"%s"}' "$d" > "$STUB/curl-body"; "$C" run >/dev/null
@@ -278,12 +304,13 @@ done
 reset; tg_env; printf 400 > "$STUB/curl-code"
 printf '{"ok":false,"error_code":400,"description":"Bad Request: can'"'"'t parse entities: unexpected end tag"}' > "$STUB/curl-body"; "$C" run >/dev/null
 [ "$(find "$T/state/tg-queue" -type f 2>/dev/null | wc -l)" = 0 ] && grep -q 'отверг сообщение (HTTP 400 Bad Request: can' "$T/log" && ok "400 про текст — пропущено" || bad "400 про текст: $(tail -n 2 "$T/log")"
-# пояснение в журнал — без разметки и подстановок, похожее на токен замазано
+# EN: the description goes to the log without markup and substitutions, anything like a token is masked
+# RU: пояснение в журнал без разметки и подстановок, похожее на токен замазано
 reset; tg_env; printf 404 > "$STUB/curl-code"
-# shellcheck disable=SC2016  # «$(» тут — текст ответа, подстановки быть не должно
+# shellcheck disable=SC2016  # "$(" is reply text, no expansion wanted · «$(» тут текст ответа, без подстановки
 printf '{"ok":false,"description":"Not Found: /bot123456:AAEabcdefghijklmnopqrstuvwxyz/x $(touch PWN) <b>"}' > "$STUB/curl-body"; "$C" run >/dev/null
 grep -q '<токен>' "$T/log" && ! grep -q 'AAEabcdefghij' "$T/log" && ok "токен в пояснении замазан" || bad "токен: $(grep -c AAEabc "$T/log")"
-# shellcheck disable=SC2016  # «$(» тут — текст ответа, подстановки быть не должно
+# shellcheck disable=SC2016  # "$(" is reply text, no expansion wanted · «$(» тут текст ответа, без подстановки
 ! grep -q '<b>\|\$(' "$T/log" && [ ! -e PWN ] && ok "разметка и \$( из ответа в журнал не попали" || bad "мусор в журнале"
 grep -qxF -- '\n%{http_code}' "$STUB/curl-args" && ok "curl: тело + код через -w" || bad "формат -w"
 
@@ -298,7 +325,8 @@ old6=0; for i in 1 2 3 4 5 6; do [ -e "$T/state/tg-queue/$((1000 + i))-1-0" ] &&
 [ -f "$T/state/tg-queue/evil" ] && [ -f "$T/state/tg-queue/999-1-0.tmp" ] && [ -L "$T/state/tg-queue/998-1-0" ] && ok "чужие файлы, .tmp и ссылка не тронуты" || bad "чужие файлы"
 new=$(find "$T/state/tg-queue" -type f -regextype posix-extended -regex '.*/[0-9]{9,}-[0-9]+-[01]' | wc -l)
 [ "$new" = 1 ] && ok "новое сообщение в очереди" || bad "нового: $new"
-# при «нет связи» разбор очереди — одна попытка, дальше стоп (25 сообщений не ждут по 20 с каждое)
+# EN: with no connection the queue run makes one attempt, then stops (25 messages do not wait 20 s each)
+# RU: при «нет связи» разбор очереди: одна попытка, дальше стоп (25 сообщений не ждут по 20 с каждое)
 grep -q 'связи с Telegram всё ещё нет' "$T/log" && ok "стоп на первом" || bad "журнал"
 [ "$(grep -c '^----$' "$STUB/curl-args")" = 4 ] && ok "1 попытка очереди + 3 нового" || bad "вызовов curl: $(grep -c '^----$' "$STUB/curl-args")"
 out=$("$C" status); grep -q 'в очереди Telegram (не было связи): 20' <<<"$out" && ok "status показывает очередь" || bad "status: $out"
@@ -394,8 +422,10 @@ grep -q "удалена: app1 ревизия 101 (1 МБ, $T/snaps/app1_101.snap
 
 echo "11) синтаксис"
 for f in snapd-daily-cleaner install.sh deploy.sh; do bash -n "$HERE/$f" && ok "bash -n $f" || bad "bash -n $f"; done
-# только замечания к нашим юнитам: чужие юниты системы тоже печатают предупреждения; бинарника в /usr/local/sbin
-# до установки нет — это не ошибка юнита
+# EN: only remarks about our units: other system units print warnings too; there is no binary in /usr/local/sbin
+#   before the installation, this is not a unit error
+# RU: только замечания к нашим юнитам: чужие юниты системы тоже печатают предупреждения; бинарника в /usr/local/sbin
+#   до установки нет, это не ошибка юнита
 if command -v systemd-analyze >/dev/null; then
   v=$(systemd-analyze verify "$HERE/snapd-daily-cleaner.timer" "$HERE/snapd-daily-cleaner.service" 2>&1 | grep 'snapd-daily-cleaner' | grep -v 'is not executable')
   [ -z "$v" ] && ok "systemd-analyze verify" || bad "verify: $v"
