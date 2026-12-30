@@ -3,14 +3,14 @@
 <p align="center"><a href="#english">🇬🇧 English</a> · <a href="#russian">🇷🇺 Русский</a></p>
 
 <p align="center">
-  <a href="https://github.com/play4cake/snapd-daily-cleaner/releases/latest"><img src="https://img.shields.io/github/v/release/play4cake/snapd-daily-cleaner?style=for-the-badge&amp;color=ff9a5a&amp;labelColor=231b4a&amp;logo=github&amp;logoColor=white" alt="Latest release" height="28"></a>
-  <a href="https://github.com/play4cake/snapd-daily-cleaner/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/play4cake/snapd-daily-cleaner/ci.yml?branch=main&amp;style=for-the-badge&amp;label=CI&amp;labelColor=231b4a&amp;logo=githubactions&amp;logoColor=white" alt="CI" height="28"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/play4cake/snapd-daily-cleaner?style=for-the-badge&amp;color=7cc4ff&amp;labelColor=231b4a" alt="MIT license" height="28"></a>
-  <img src="docs/badges/ubuntu-snap.svg" alt="Ubuntu · snap" height="28">
-  <img src="docs/badges/systemd-timer.svg" alt="systemd timer: every 6 h" height="28">
-  <img src="docs/badges/bash.svg" alt="bash 5+" height="28">
-  <img src="docs/badges/telegram.svg" alt="Telegram alerts" height="28">
-  <img src="docs/badges/tests.svg" alt="tests: 125 checks" height="28">
+  <a href="https://github.com/play4cake/snapd-daily-cleaner/releases/latest"><img src="https://img.shields.io/github/v/release/play4cake/snapd-daily-cleaner?style=flat-square&amp;color=ff9a5a&amp;labelColor=231b4a" alt="Latest release"></a>
+  <a href="https://github.com/play4cake/snapd-daily-cleaner/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/play4cake/snapd-daily-cleaner/ci.yml?branch=main&amp;style=flat-square&amp;label=CI&amp;labelColor=231b4a" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/play4cake/snapd-daily-cleaner?style=flat-square&amp;color=7cc4ff&amp;labelColor=231b4a" alt="MIT license"></a>
+  <img src="docs/badges/ubuntu-snap.svg" alt="Ubuntu · snap">
+  <img src="docs/badges/systemd-timer.svg" alt="systemd timer: every 6 h">
+  <img src="docs/badges/bash.svg" alt="bash 5+">
+  <img src="docs/badges/telegram.svg" alt="Telegram alerts">
+  <img src="docs/badges/tests.svg" alt="tests: 125 checks">
 </p>
 
 <a id="contents"></a>
